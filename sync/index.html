@@ -838,6 +838,7 @@ body.filters-collapsed #panel{display:none}
   #panel{box-sizing:border-box}
   .leaflet-top.leaflet-right{margin-top:0} /* layers are inside the panel */
 }
+.qcn{background:#fff4e5;border-left:3px solid #e67e22;padding:3px 6px;margin:3px 0;font-size:12px;line-height:1.35}
 
 </style></head><body>
 <div id="map"></div>
@@ -1074,7 +1075,7 @@ function popup(p){
     <div>Parcel <b>${(+p.ac).toFixed(2)} ac</b> (${fmt(p.sf)} sf)</div>
     ${siteBits}
     <div>Current use: ${esc(useLine(p))} · building cover ${p.cv!=null?p.cv+'%':'n/a'}</div>
-    ${pot?`<div>Site potential: <b>${pot}</b></div>`:''}
+    ${pot?`<div>Site potential: <b>${pot}</b></div>`:''}${(p.pw&&/^(QC |Owner is )/.test(String(p.pw)))?`<div class="qcn">&#9888; ${esc(String(p.pw).split('; was ')[0])}</div>`:''}
     <div>Assessed land ${money(p.lv)} · improvements ${money(p.iv)}</div>
     <div>AB 1751 floor: <b>${p.u1}</b> units at ${p.df} du/ac</div>`;
   let table='<table>';
@@ -1113,7 +1114,7 @@ function sitePopupHtml(i,title){
     ${gm}
     <div><b>${ac.toFixed(2)} ac</b> combined · ${n} parcel${n>1?'s':''} · ${esc(own)}</div>
     <div>Current use: ${esc(use)}${t[20]!=null?' · building cover '+t[20]+'%':''}</div>
-    <div>Site potential: <b>${pot}</b></div>
+    <div>Site potential: <b>${pot}</b></div>${t[28]?`<div class="qcn">&#9888; ${esc(String(t[28]))}</div>`:''}
     <div>Assessed land ${money(sx&&sx.lv)} · improvements ${money(sx&&sx.iv)}</div>
     <div>AB 1751 floor: <b>${t[9]}</b> units at ${t[10]} du/ac on combined acres</div>`;
   const apnList=String(t[14]||'');
