@@ -120,9 +120,16 @@
   async function loadSitesFeature() {
     hasSitesFeature = false; reviewKeySet = {};
     try {
-      var fa = await sb.from('feature_access').select('feature').eq('feature', 'site_review').eq('email', me.email);
-      hasSitesFeature = !fa.error && !!(fa.data && fa.data.length);
-      if (!hasSitesFeature) return;
+      var rpc = await sb.rpc('has_feature', { f: 'site_review' });
+      if (!rpc.error && rpc.data === true) hasSitesFeature = true;
+      if (!hasSitesFeature && me && me.email) {
+        var fa = await sb.from('feature_access').select('feature').eq('feature', 'site_review').eq('email', me.email);
+        hasSitesFeature = !fa.error && !!(fa.data && fa.data.length);
+      }
+    } catch (e) { console.warn('loadSitesFeature access', e); }
+    try { window.__sitesFeature = !!hasSitesFeature; } catch (e) { }
+    if (!hasSitesFeature) return;
+    try {
       var i = 0, step = 1000;
       for (;;) {
         var q = await sb.from('review_sites').select('site_key,apns').range(i, i + step - 1);
@@ -134,7 +141,7 @@
         if (!q.data || q.data.length < step) break;
         i += step;
       }
-    } catch (e) { hasSitesFeature = false; }
+    } catch (e) { console.warn('loadSitesFeature keys', e); }
   }
   function isReviewQueueKey(code, aps) {
     if (reviewKeySet[code]) return true;
@@ -214,6 +221,7 @@
         '<textarea data-sync="mailing_address" rows="2" placeholder="Mailing address">' + esc(s && s.mailing_address || '') + '</textarea>' +
         '<textarea data-sync="contact_notes" rows="2" placeholder="Contact notes">' + esc(s && s.contact_notes || '') + '</textarea>';
     }
+    host.setAttribute('data-sites-feature', hasSitesFeature ? '1' : '0');
     host.innerHTML =
       contact +
       '<div class="sp-flag' + (s && s.flagged ? ' on' : '') + '"><button type="button" data-sync="flag">' + (s && s.flagged ? '&#9873; Flagged: look at this' : '&#9872; Flag: look at this') + '</button>' +
