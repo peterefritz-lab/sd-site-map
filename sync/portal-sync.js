@@ -398,7 +398,28 @@
     if (!window.ReviewStore || !window.__rev || typeof map === 'undefined' || !map || typeof SITES === 'undefined' || !document.getElementById('revtools')) { setTimeout(boot, 300); return; }
     Local = window.ReviewStore.backend;
     addStyles(); renderAuth();
-    map.on('popupopen', function () { setTimeout(function () { document.querySelectorAll('.revbox').forEach(syncBox); }, 0); });
+    function hookBoxes() { document.querySelectorAll('.revbox').forEach(function (box) { syncBox(box); }); }
+    map.on('popupopen', function () {
+      hookBoxes();
+      setTimeout(hookBoxes, 0);
+      setTimeout(hookBoxes, 80);
+      setTimeout(hookBoxes, 300);
+    });
+    if (!window.__syncBoxMo) {
+      window.__syncBoxMo = new MutationObserver(function (muts) {
+        muts.forEach(function (m) {
+          if (!m.addedNodes) return;
+          m.addedNodes.forEach(function (n) {
+            if (!n || n.nodeType !== 1) return;
+            var boxes = [];
+            if (n.classList && n.classList.contains('revbox')) boxes.push(n);
+            else if (n.querySelectorAll) n.querySelectorAll('.revbox').forEach(function (b) { boxes.push(b); });
+            boxes.forEach(function (b) { if (!b.querySelector('.sync-panel')) syncBox(b); });
+          });
+        });
+      });
+      window.__syncBoxMo.observe(document.body, { childList: true, subtree: true });
+    }
     document.body.addEventListener('click', onSyncClick);
     document.body.addEventListener('change', onSyncChange);
     document.body.addEventListener('submit', onAuthSubmit);
