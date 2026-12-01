@@ -1063,7 +1063,8 @@ function useLine(p){
 function popup(p){
   const _city=p.sc||'';
   const _addr=p.ad?`${esc(p.ad)}${_city?', '+esc(_city):''}`:`No situs address · ${esc(apnLabel(p.a))}${_city?' · '+esc(_city):''}`;
-  const _gm=p.ll?`<a href="https://www.google.com/maps/search/?api=1&query=${p.ll[0].toFixed(6)},${p.ll[1].toFixed(6)}" target="_blank" rel="noopener">Open in Google Maps</a>`:'';
+  const _q=p.ll?`${p.ll[0].toFixed(6)},${p.ll[1].toFixed(6)}`:'';
+  const _gm=_q?`<a href="https://www.google.com/maps/search/?api=1&query=${_q}" target="_blank" rel="noopener">Open in Google Maps</a> · <a href="https://earth.google.com/web/search/${_q}" target="_blank" rel="noopener">Open in Google Earth</a>`:'';
   const items=flagItems(p.c);
   const zdesc=zd(p.z,p.j);
   const ctx={zone:p.z||'',zone_desc:zdesc||'zoning type not in the lookup',fs:p.fs||''};
@@ -1117,7 +1118,8 @@ function sitePopupHtml(i,title){
   const extra = oc>1 ? (oc+' owners') : (own.indexOf('one owner')>=0?'one deed':own);
   const z=String(t[27]||t[7]||''); const zdesc=zd(z,t[15]);
   const ctx={zone:z,zone_desc:zdesc||'zoning type not in the lookup',fs:sx&&sx.fs||''};
-  const gm=`<a href="https://www.google.com/maps/search/?api=1&query=${(+t[12]).toFixed(6)},${(+t[13]).toFixed(6)}" target="_blank" rel="noopener">Open in Google Maps</a>`;
+  const _q=`${(+t[12]).toFixed(6)},${(+t[13]).toFixed(6)}`;
+  const gm=(isFinite(+t[12])&&isFinite(+t[13]))?`<a href="https://www.google.com/maps/search/?api=1&query=${_q}" target="_blank" rel="noopener">Open in Google Maps</a> · <a href="https://earth.google.com/web/search/${_q}" target="_blank" rel="noopener">Open in Google Earth</a>`:'';
   const pot=potLine(t[18]);
   const use=siteUseWords(t,sx);
   const sum=`<div class="addr">${esc(title||STYPE[t[1]]||'Site')} ${esc(t[0])} · ${esc(t[24]||t[15]||'')}${t[25]?' · '+esc(t[25]):''}</div>
@@ -2055,5 +2057,5 @@ body.test-map #panel{top:56px !important}
 </script>
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
-<script src="portal-sync.js?v=sites2"></script>
+<script src="portal-sync.js?v=earth1"></script>
 </body></html>
