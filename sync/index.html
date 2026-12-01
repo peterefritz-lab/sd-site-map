@@ -842,7 +842,7 @@ body.filters-collapsed #panel{display:none}
 
 </style></head><body>
 <div id="map"></div>
-<button type="button" id="filters-toggle" aria-controls="panel" aria-expanded="true" title="Filters">Filters</button>
+<button type="button" id="filters-toggle" aria-controls="panel" aria-expanded="true" title="Open or close the Layers &amp; Filters panel">Layers &amp; Filters</button>
 <div id="panel"><div id="panel-head"><h3>AB 1751 screen - San Diego County - all 18 cities + unincorporated</h3><button type="button" id="filters-close" aria-label="Close filters">&times;</button></div>
 <div id="counts"></div>
 <div style="margin-top:4px">Jurisdiction: <select id="jsel" onchange="filterJ(this.value)"><option value="">All of San Diego County</option><option value="CB">Carlsbad</option><option value="CV">Chula Vista</option><option value="SD">City of San Diego</option><option value="CO">Coronado</option><option value="DM">Del Mar</option><option value="EC">El Cajon</option><option value="EN">Encinitas</option><option value="ES">Escondido</option><option value="IB">Imperial Beach</option><option value="LM">La Mesa</option><option value="LG">Lemon Grove</option><option value="NC">National City</option><option value="OC">Oceanside</option><option value="PW">Poway</option><option value="SM">San Marcos</option><option value="ST">Santee</option><option value="SO">Solana Beach</option><option value="CN">Unincorporated San Diego County</option><option value="VS">Vista</option></select></div>
@@ -869,7 +869,7 @@ body.filters-collapsed #panel{display:none}
     const b=btn();
     if(b){
       b.setAttribute('aria-expanded', open?'true':'false');
-      b.textContent=open?'Close':'Filters';
+      b.innerHTML='Layers &amp; Filters <span aria-hidden="true">'+(open?'&#9652;':'&#9662;')+'</span>';
     }
   }
   function applyDefault(){setOpen(!mq.matches);}
@@ -886,13 +886,8 @@ body.filters-collapsed #panel{display:none}
     try{if(typeof ctl!=='undefined' && ctl && ctl.getContainer) c=ctl.getContainer();}catch(e){}
     if(!c) c=document.querySelector('.leaflet-control-layers');
     if(!box||!c) return;
-    if(mq.matches){
-      if(c.parentNode!==box) box.appendChild(c);
-      c.classList.add('leaflet-control-layers-expanded');
-    }else if(corner){
-      if(c.parentNode!==corner) corner.appendChild(c);
-      c.classList.remove('leaflet-control-layers-expanded');
-    }
+    if(c.parentNode!==box) box.appendChild(c);
+    c.classList.add('leaflet-control-layers-expanded');
   }
   function tightenPopup(p){
     if(!p || !mq.matches) return;
@@ -954,7 +949,8 @@ function fmt(n){return n.toLocaleString()}
 /* popup replaced below */
 const groups=[L.featureGroup(),L.featureGroup(),L.featureGroup(),L.featureGroup()];
 const byApn={};const cnt=[0,0,0,0];
-L.geoJSON(PARCELS,{style:f=>({color:SCOL[f.properties.s],weight:1,fillOpacity:0.45}),
+const SDARK=['#0b5a24','#b45f06','#555555','#4b2063'];
+L.geoJSON(PARCELS,{style:f=>({color:SDARK[f.properties.s],fillColor:SCOL[f.properties.s],weight:1.2,opacity:0.9,dashArray:'3,3',fillOpacity:0.45}),
  onEachFeature:(f,l)=>{l.bindPopup(()=>popup(f.properties),{maxWidth:460});groups[f.properties.s].addLayer(l);byApn[f.properties.a]=l;cnt[f.properties.s]++;}});
 const ctl=L.control.layers({'Street map':_street,'Satellite':_sat},null,{collapsed:true}).addTo(map);
 [2,1,3,0].forEach(i=>{const g=groups[i];if(cnt[i]>0){g.addTo(map);ctl.addOverlay(g,`<span class="sw" style="background:${SCOL[i]}"></span>${SNAME[i]} (${fmt(cnt[i])})`);}});
@@ -1150,13 +1146,13 @@ function sitePop(p){return '';} /* parcel popup already includes the assemblage 
 const SITES=PARCELS.sites||[];const STYPE={C:'Assemblage',V:'Vacant/low-cover core',O:'Same-deed holding'};
 const PCLS=PARCELS.pcls;let PSHOW=PARCELS.pshow.slice();
 function dd(a){const o=[];let x=0,y=0;for(let i=0;i<a.length;i+=2){x+=a[i];y+=a[i+1];o.push([y/1e5,x/1e5]);}return o;}
-const SCOLR={C:'#000000',V:'#1a9641',O:'#2b6cb0'};
+const SCOLR={C:'#374151',V:'#1a9641',O:'#2b6cb0'};
 const siteLayers={C:L.featureGroup(),S:L.featureGroup()};const siteL=[];
 (PARCELS.sgeo||[]).forEach(([i,polys])=>{const t=SITES[i];const ll=polys.map(p=>p.map(dd));
- const l=L.polygon(ll,{color:SCOLR[t[1]],weight:t[1]=='C'?2.5:2,dashArray:t[1]=='C'?null:'5,4',fill:false});l._si=i;l.bindPopup(()=>sitePopupHtml(i),{maxWidth:440,className:'abpop',autoPan:true,autoPanPaddingTopLeft:[8,80],autoPanPaddingBottomRight:[8,24]});siteL.push(l);(t[1]=='C'?siteLayers.C:siteLayers.S).addLayer(l);});
+ const l=L.polygon(ll,{color:SCOLR[t[1]],weight:t[1]=='C'?2.5:2,dashArray:t[1]=='C'?'1,5':'5,4',lineCap:t[1]=='C'?'round':'butt',fill:false});l._si=i;l.bindPopup(()=>sitePopupHtml(i),{maxWidth:440,className:'abpop',autoPan:true,autoPanPaddingTopLeft:[8,80],autoPanPaddingBottomRight:[8,24]});siteL.push(l);(t[1]=='C'?siteLayers.C:siteLayers.S).addLayer(l);});
 siteLayers.C.addTo(map);
-ctl.addOverlay(siteLayers.C,'<span class="sw" style="background:#fff;border:2px solid #000"></span>Assemblages (outlines, '+fmt(siteLayers.C.getLayers().length)+' multi-parcel)');
-ctl.addOverlay(siteLayers.S,'<span class="sw" style="background:#fff;border:2px dashed #2b6cb0"></span>Sub-sites: same-deed holdings (blue) / vacant cores (green)');
+ctl.addOverlay(siteLayers.C,'<span class="sw" style="background:#fff;border:2px dotted #374151"></span>Combined sites (outlines, '+fmt(siteLayers.C.getLayers().length)+' multi-parcel)');
+ctl.addOverlay(siteLayers.S,'<span class="sw" style="background:#fff;border:2px dashed #2b6cb0"></span>Sub-sites (blue / green dashed)');
 const _allL=[];all.eachLayer(g=>g.eachLayer(l=>{_allL.push(l);l.bindPopup(()=>popup(l.feature.properties),{maxWidth:440,className:'abpop',autoPan:true,autoPanPaddingTopLeft:[8,80],autoPanPaddingBottomRight:[8,24]});}));
 let acMin=null,acMax=null,acB='c';
 function inR(a){return a!=null&&(acMin==null||a>=acMin)&&(acMax==null||a<acMax);}
@@ -1674,6 +1670,7 @@ body.test-map #panel{top:56px !important}
     return null;
   }
   function refreshBadges(){
+    if(window.__mapUI && window.__mapUI.refresh){ window.__mapUI.refresh(); return; }
     if(!badgeLayer){ if(typeof L==='undefined' || typeof L.layerGroup!=='function') return; badgeLayer=L.layerGroup(); }
     badgeLayer.clearLayers();
     const all=loadAll();
@@ -2007,6 +2004,7 @@ body.test-map #panel{top:56px !important}
     window.filterJ=function(j){
       orig(j);
       applyReviewFilter();
+      if(window.__mapUI && window.__mapUI.snapshot) window.__mapUI.snapshot();
       refreshBadges();
     };
   }
@@ -2058,4 +2056,5 @@ body.test-map #panel{top:56px !important}
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="portal-sync.js?v=earth1"></script>
+<script src="map-ui.js?v=layers1"></script>
 </body></html>
