@@ -8,6 +8,7 @@
   var sb = null, me = null, members = [], sites = [], parcels = [], comments = [], ready = false;
   var cache = {}, snap = {}, byKey = {}, apnToSiteIdx = null;
   var Local = null, starting = false, pending = 0, reloadTimer = null, channel = null;
+  var hasSitesFeature = false, reviewKeySet = {};
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function digits(s) { return String(s || '').replace(/\D/g, ''); }
@@ -16,7 +17,11 @@
     if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + 'm ago'; if (s < 86400) return Math.floor(s / 3600) + 'h ago';
     return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Los_Angeles' });
   }
-  function portalLink(code) { return (CFG.portalUrl && CFG.portalUrl.indexOf('REPLACE_') !== 0) ? CFG.portalUrl.replace(/#.*$/, '') + '#/screening/' + encodeURIComponent(code) : ''; }
+  function portalLink(code) {
+    var base = (CFG.portalUrl && CFG.portalUrl.indexOf('REPLACE_') !== 0) ? CFG.portalUrl.replace(/#.*$/, '') : '';
+    if (!base || !code) return '';
+    return base + (hasSitesFeature ? '#/sites/' : '#/screening/') + encodeURIComponent(code);
+  }
   function setState(msg) { var el = document.querySelector('#test-banner .sync-state'); if (el) el.textContent = msg; }
 
   /* ---------- APN index from the map's own site table ---------- */
@@ -97,7 +102,8 @@
       code: code, source: 'map', category: 'From map', map_site_id: isApn ? null : key,
       jurisdiction: (m.juris || '') + (m.community ? ' · ' + m.community : '') || null,
       apn_text: (m.apn || aps.join(', ')) + (m.address && m.address.indexOf('No situs') !== 0 ? ' · ' + m.address : ''),
-      acres: m.acres && isFinite(+m.acres) ? +m.acres : null, zone: m.zone || null, county: 'San Diego'
+      acres: m.acres && isFinite(+m.acres) ? +m.acres : null, zone: m.zone || null, county: 'San Diego',
+      preview_only: !!(hasSitesFeature && isReviewQueueKey(code, aps))
     }, patch || {});
     var ins = await sb.from('sites').insert(row).select().single();
     if (ins.error && ins.error.code === '23505') ins = await sb.from('sites').select('*').eq('code', code).single();
@@ -111,8 +117,33 @@
     return { data: ins.data };
   }
 
+  async function loadSitesFeature() {
+    hasSitesFeature = false; reviewKeySet = {};
+    try {
+      var fa = await sb.from('feature_access').select('feature').eq('feature', 'site_review').eq('email', me.email);
+      hasSitesFeature = !fa.error && !!(fa.data && fa.data.length);
+      if (!hasSitesFeature) return;
+      var i = 0, step = 1000;
+      for (;;) {
+        var q = await sb.from('review_sites').select('site_key,apns').range(i, i + step - 1);
+        if (q.error) break;
+        (q.data || []).forEach(function (row) {
+          if (row.site_key) reviewKeySet[row.site_key] = 1;
+          (row.apns || []).forEach(function (a) { a = digits(a); if (a) reviewKeySet['APN:' + a] = 1; });
+        });
+        if (!q.data || q.data.length < step) break;
+        i += step;
+      }
+    } catch (e) { hasSitesFeature = false; }
+  }
+  function isReviewQueueKey(code, aps) {
+    if (reviewKeySet[code]) return true;
+    return (aps || []).some(function (a) { return reviewKeySet['APN:' + a]; });
+  }
+
   /* ---------- data load + realtime ---------- */
   async function loadData() {
+
     var r = await Promise.all([
       sb.from('members').select('*'),
       sb.from('sites').select('*').is('archived_at', null),
@@ -165,9 +196,26 @@
     if (!configured) { host.innerHTML = ''; return; }
     if (!me) { host.innerHTML = '<div class="sp-note">Sign in under Review tools to flag this site and see comments shared with the portal.</div>'; return; }
     var s = byKey[key];
+    if (hasSitesFeature) {
+      var sel = box.querySelector('[data-f=status]');
+      if (sel) ['Outreach', 'LOI', 'Dead'].forEach(function (st) {
+        var exists = false; for (var i = 0; i < sel.options.length; i++) if (sel.options[i].value === st) exists = true;
+        if (!exists) sel.appendChild(new Option(st, st));
+      });
+    }
     var list = s ? comments.filter(function (c) { return c.entity_type === 'site' && c.entity_id === s.id && !c.deleted_at; }) : [];
-    var link = s ? portalLink(s.code) : '';
+    var link = s ? portalLink(s.code) : (hasSitesFeature && key ? portalLink(key) : '');
+    var contact = '';
+    if (hasSitesFeature && me) {
+      contact = '<div class="sp-h">Owner contact <span class="sp-note" style="font-weight:400">(manual; shared with Sites)</span></div>' +
+        '<input type="text" data-sync="contact_name" placeholder="Contact name" value="' + esc(s && s.contact_name || '') + '">' +
+        '<input type="text" data-sync="contact_phone" placeholder="Phone" value="' + esc(s && s.contact_phone || '') + '">' +
+        '<input type="text" data-sync="contact_email" placeholder="Email" value="' + esc(s && s.contact_email || '') + '">' +
+        '<textarea data-sync="mailing_address" rows="2" placeholder="Mailing address">' + esc(s && s.mailing_address || '') + '</textarea>' +
+        '<textarea data-sync="contact_notes" rows="2" placeholder="Contact notes">' + esc(s && s.contact_notes || '') + '</textarea>';
+    }
     host.innerHTML =
+      contact +
       '<div class="sp-flag' + (s && s.flagged ? ' on' : '') + '"><button type="button" data-sync="flag">' + (s && s.flagged ? '&#9873; Flagged: look at this' : '&#9872; Flag: look at this') + '</button>' +
       (s && s.flagged ? '<span class="sp-by">' + esc(s.flagged_by || '') + ' · ' + esc(ago(s.flagged_at)) + '</span><input type="text" data-sync="flagnote" maxlength="300" placeholder="Why (optional)" value="' + esc(s.flag_note || '') + '">' : '') + '</div>' +
       '<div class="sp-h">Comments (' + list.length + ')' + (link ? ' <a href="' + esc(link) + '" target="_blank" rel="noopener">Open in portal &#8599;</a>' : '') + '</div>' +
@@ -206,10 +254,19 @@
     } catch (e) { console.warn(e); setState('Could not save: ' + (e.message || 'error')); b.disabled = false; }
   }
   async function onSyncChange(ev) {
-    var el = ev.target; if (!el.getAttribute || el.getAttribute('data-sync') !== 'flagnote') return;
-    var box = el.closest('.revbox'), s = box && byKey[box.getAttribute('data-revkey')]; if (!s) return;
-    var res = await sb.from('sites').update({ flag_note: el.value.trim() || null }).eq('id', s.id).select().single();
-    if (!res.error) { upsertLocal(sites, res.data); setState('All changes saved · shared with the portal'); }
+    var el = ev.target, f = el && el.getAttribute && el.getAttribute('data-sync');
+    var contact = { contact_name: 1, contact_phone: 1, contact_email: 1, mailing_address: 1, contact_notes: 1 };
+    if (!f || (f !== 'flagnote' && !contact[f])) return;
+    var box = el.closest('.revbox'), key = box && box.getAttribute('data-revkey'); if (!key || !me) return;
+    try {
+      var s = byKey[key];
+      if (!s) s = (await ensureSite(key, {}, null)).data;
+      var patch = {}; patch[f === 'flagnote' ? 'flag_note' : f] = el.value.trim() || null;
+      var res = await sb.from('sites').update(patch).eq('id', s.id).select().single();
+      if (res.error) throw res.error;
+      upsertLocal(sites, res.data); rebuild();
+      setState('All changes saved · shared with the portal');
+    } catch (e) { console.warn(e); setState('Could not save: ' + (e.message || 'error')); }
   }
 
   /* ---------- sign in panel ---------- */
@@ -236,7 +293,7 @@
     try {
       var m = await sb.from('members').select('*').eq('email', email).maybeSingle();
       if (m.error || !m.data) { me = null; await sb.auth.signOut(); renderAuth('That login is not a portal member.'); return; }
-      me = m.data; await loadData(); ready = true;
+      me = m.data; await loadSitesFeature(); await loadData(); ready = true;
       window.ReviewStore.use(Backend);
       renderAuth(); refreshAll(); subscribe(); deepLink();
       setState('Signed in as ' + me.display_name + ' · shared with the portal');
@@ -244,7 +301,7 @@
     finally { starting = false; }
   }
   function useLocal() {
-    ready = false; cache = {}; snap = {}; byKey = {};
+    ready = false; cache = {}; snap = {}; byKey = {}; hasSitesFeature = false; reviewKeySet = {};
     if (channel) { try { sb.removeChannel(channel); } catch (e) { } channel = null; }
     if (window.ReviewStore) window.ReviewStore.use(Local);
     renderAuth(); refreshAll(); setState(configured ? 'Not signed in: reviews are saved in this browser only.' : 'Reviews are saved in this browser only.');
@@ -266,7 +323,8 @@
       '.sp-by,.sp-t{color:#6b7280;font-size:11px;margin-left:6px}.sp-h{font-weight:600;margin:8px 0 4px;display:flex;gap:8px;align-items:center}.sp-h a{font-weight:400;margin-left:auto}' +
       '.sp-list{max-height:160px;overflow:auto}.sp-c{padding:4px 0;border-top:1px solid #f3f4f6}.sp-m{color:#4f46e5;background:#eef2ff;border-radius:4px;padding:0 2px}' +
       '.sp-x{border:0;background:none;color:#9ca3af;cursor:pointer;float:right}.sp-note{color:#6b7280;font-size:12px;margin:4px 0}.sp-err{color:#b91c1c;font-size:12px;margin-top:4px}' +
-      '.sp-auth input{width:100%;box-sizing:border-box;margin:3px 0;font:inherit}.sp-auth-on{font-size:12px;margin:4px 0 8px}#sync-auth{margin-bottom:8px}';
+      '.sp-auth input{width:100%;box-sizing:border-box;margin:3px 0;font:inherit}.sp-auth-on{font-size:12px;margin:4px 0 8px}#sync-auth{margin-bottom:8px}' +
+      '.sync-panel input[data-sync^="contact"],.sync-panel textarea[data-sync^="contact"],.sync-panel textarea[data-sync=mailing_address]{width:100%;box-sizing:border-box;margin:3px 0;font:inherit;padding:4px 6px}';
     var st = document.createElement('style'); st.id = 'portal-sync-css'; st.textContent = css; document.head.appendChild(st);
   }
 
