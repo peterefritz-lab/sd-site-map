@@ -431,6 +431,7 @@
   function init() {
     if (!configured || !window.supabase) { gateUI('<h2 style="margin:0 0 6px;font-size:18px">Shared screening map</h2><div style="color:#6b7280">Not configured yet.</div>'); return; }
     sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+    window.__sbClient = sb;
     sb.auth.onAuthStateChange(function (ev, session) {
       setTimeout(function () { gateSession(session); if (mapStarted) onSession(session); }, 0);
     });
