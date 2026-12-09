@@ -160,14 +160,14 @@
     var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, attribution: 'Esri World Imagery' });
     L.control.layers({ 'Street': osm, 'Aerial': sat }, null, { position: 'bottomright' }).addTo(map);
     DATA.pool.features.forEach(function (f) { var a = apnList(f.properties.apns)[0]; var g = f.geometry; if (a && g) { var c = g.coordinates; while (Array.isArray(c[0])) c = c[0]; apnIndex[a] = [c[1], c[0]]; } });
-    layers.pool = L.geoJSON(DATA.pool, { style: stylePool, bubblingMouseEvents: false, onEachFeature: function (f, l) { l.bindPopup(function () { var c = l.getBounds().getCenter(); return popupHtml(recFromPool(f.properties, c)); }, { maxWidth: 340, autoPan: true }); } });
+    layers.pool = L.geoJSON(DATA.pool, { style: stylePool, bubblingMouseEvents: false, onEachFeature: function (f, l) { l.bindPopup(function () { var c = l.getBounds().getCenter(); return popupHtml(recFromPool(f.properties, c)); }, { maxWidth: 340, autoPan: true, autoPanPaddingTopLeft: [10, 50] }); } });
     var topMarks = L.layerGroup(); layers.marks = topMarks;
     layers.top = L.geoJSON(DATA.sites, { style: styleTop, bubblingMouseEvents: false, onEachFeature: function (f, l) {
-      var p = f.properties; l.bindPopup(function () { return popupHtml(recFromTop(p)); }, { maxWidth: 340 });
-      if (p.role === 'top') L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: '<span class="rk">' + p.rank + '</span>' }) }).addTo(topMarks).bindPopup(function () { return popupHtml(recFromTop(p)); }, { maxWidth: 340 });
+      var p = f.properties; l.bindPopup(function () { return popupHtml(recFromTop(p)); }, { maxWidth: 340, autoPan: true, autoPanPaddingTopLeft: [10, 50] });
+      if (p.role === 'top') L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: '<span class="rk">' + p.rank + '</span>' }) }).addTo(topMarks).bindPopup(function () { return popupHtml(recFromTop(p)); }, { maxWidth: 340, autoPan: true, autoPanPaddingTopLeft: [10, 50] });
     } });
     layers.built = L.layerGroup(DATA.built.map(function (r) { var rec = { key: apnList(r[0])[0] || 'B' + r[4], apns: apnList(r[0]), kind: 'built', title: 'Built-out eligible site (footprint proxy)', acres: r[3], zone: r[1], juris: '', lat: r[4], lon: r[5], lines: ['APN ' + r[0], r[3] + ' ac · zone ' + r[1], (r[2] === 'E' ? 'Eligible' : 'Eligible w/ flags') + ' but built-out by footprint proxy: confirm on aerial'], note: '' };
-      return L.circleMarker([r[4], r[5]], { radius: 4, color: '#555', weight: 1, fillOpacity: .5 }).bindPopup(function () { return popupHtml(rec); }, { maxWidth: 340 }); }));
+      return L.circleMarker([r[4], r[5]], { radius: 4, color: '#555', weight: 1, fillOpacity: .5 }).bindPopup(function () { return popupHtml(rec); }, { maxWidth: 340, autoPan: true, autoPanPaddingTopLeft: [10, 50] }); }));
     badgeLayer = L.layerGroup().addTo(map); lookupLayer = L.layerGroup().addTo(map);
     layers.pool.addTo(map); layers.top.addTo(map); topMarks.addTo(map);
     restyle(); filterPanel();
@@ -207,7 +207,7 @@
       var res = out ? ['Screen result: LIKELY INELIGIBLE (' + (out[3] || 0) + ' flags)', 'Zone ' + (out[0] || '?') + (out[1] ? ' · GP ' + out[1] : '')].concat(out[2].map(function (t) { return 'FAIL ' + t; })) : (apnIndex[d] ? ['Screen result: eligible-pool parcel (see colored polygon)'] : ['Not in the screened result set: built-out, non-residential, or filtered out upstream. Not checked.']);
       var rec = { key: d, apns: [d], kind: 'lookup', title: 'Parcel ' + pr.ASSESSMENT_NO, addr: pr.SITE_ADDRESS || '', zone: out ? out[0] : '', juris: '', lat: b.lat, lon: b.lng, acres: null,
         lines: [pr.SITE_ADDRESS || '(no situs address)', 'Year built: ' + (pr.YEAR_BUILT || 'n/a') + ' · bedrooms: ' + (pr.NBR_BEDROOMS || 'n/a'), '(OC Survey parcel layer, live)'].concat(res), note: '' };
-      L.popup({ maxWidth: 340 }).setLatLng(b).setContent(popupHtml(rec)).openOn(map);
+      L.popup({ maxWidth: 340, autoPan: true, autoPanPaddingTopLeft: [10, 50] }).setLatLng(b).setContent(popupHtml(rec)).openOn(map);
     } catch (e) { console.warn('lookup', e); setState('Parcel lookup failed: ' + (e.message || 'error')); }
   }
   function deepLink() {
