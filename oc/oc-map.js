@@ -197,7 +197,8 @@
   /* live OC parcel lookup (county GIS) for any parcel, screened or not */
   async function lookup(ll, apn) {
     try {
-      var q = apn ? 'where=' + encodeURIComponent("ASSESSMENT_NO='" + apn + "'") : 'geometry=' + ll.lng + ',' + ll.lat + '&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects';
+      var dd = digits(apn), fm = dd.length === 8 ? dd.slice(0, 3) + '-' + dd.slice(3, 6) + '-' + dd.slice(6) : dd;
+      var q = apn ? 'where=' + encodeURIComponent("ASSESSMENT_NO IN ('" + dd + "','" + fm + "')") : 'geometry=' + ll.lng + ',' + ll.lat + '&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects';
       var r = await (await fetch(OCGIS + '?f=geojson&outSR=4326&returnGeometry=true&outFields=ASSESSMENT_NO,SITE_ADDRESS,YEAR_BUILT,NBR_BEDROOMS&' + q)).json();
       var f = r.features && r.features[0]; if (!f) { setState('No parcel found there'); return; }
       var pr = f.properties, d = digits(pr.ASSESSMENT_NO), out = OUT[d];
