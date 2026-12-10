@@ -147,17 +147,18 @@
   var CLS = { top: '#e00000', excl: '#7a7a7a', E: '#1a9850', F: '#fdae61' };
   function gmaps(y, x) { return 'https://www.google.com/maps/search/?api=1&query=' + (+y).toFixed(6) + ',' + (+x).toFixed(6); }
   function earth(y, x) { return 'https://earth.google.com/web/search/' + (+y).toFixed(6) + ',' + (+x).toFixed(6); }
+  var CTYLAYER = 'https://gis.countyofriverside.us/arcgis/rest/services/parcels/Parcels/MapServer/0';  /* County parcel layer with PRIMARY_OWNER (browser only; Cloudflare check) */
   function money(v) { return v == null || v === '' || !isFinite(+v) ? 'n/a' : '$' + Math.round(+v).toLocaleString('en-US'); }
   function ownerLines(p) {  /* owner / mailing / absentee / assessed values (County Assessor via GIS open-data bulk file 2026-12-01) */
     var o = [];
-    o.push('Owner: ' + (p.own ? p.own : 'name not in County public data (withheld)'));
+    if (p.own) o.push('Owner: ' + p.own); else o.push({ t: 'Owner: not in free download, County lookup', u: CTYLAYER });
     if (p.mail) o.push('Mailing address: ' + p.mail);
     if (p.abs) o.push('Absentee owner: ' + p.abs);
     if (p.lv != null || p.iv != null) o.push('Assessed land ' + money(p.lv) + ' · improvements ' + money(p.iv) + ' (Prop 13 base-year values, not market)');
     return o;
   }
   function recFromTop(p) { return { key: p.site_id, apns: apnList(p.apns), kind: p.role, title: (p.role === 'top' ? 'TOP ' + p.rank + ' · ' : 'Excluded at aerial/web check · ') + p.site_id, addr: p.addr, acres: p.acres, units: p.units, zone: p.zones, juris: p.subarea, lat: p.lat, lon: p.lon,
-    lines: [p.addr || '(no situs address in county data)', 'APN(s): ' + p.apns, p.subarea, p.acres + ' ac combined · ~' + p.units + ' homes @ AB 1751 floor (22.5 du/ac; 15 in Canyon Lake/Calimesa; cap 150)', 'Zone: ' + p.zones, 'Slope: ' + (p.slope_status || ''), 'Flags: ' + (p.flags || 'none')].concat(p.stype && p.stype.charAt(0) === 'O' ? ['Same-owner group: touching parcels share one mailing address (owner name not in public data)'] : []), own: ownerLines(p), note: p.use }; }
+    lines: [p.addr || '(no situs address in county data)', 'APN(s): ' + p.apns, p.subarea, p.acres + ' ac combined · ~' + p.units + ' homes @ AB 1751 floor (22.5 du/ac; 15 in Canyon Lake/Calimesa; cap 150)', 'Zone: ' + p.zones, 'Slope: ' + (p.slope_status || ''), 'Flags: ' + (p.flags || 'none')].concat(p.stype && p.stype.charAt(0) === 'O' ? ['Same-owner group: touching parcels share one mailing address (owner-name proxy; names pulled for the top 15 only)'] : []), own: ownerLines(p), note: p.use }; }
   function recFromPool(p, c) { var a = apnList(p.apns); return { key: a[0] || ('PID' + Math.round(c.lat * 1e5)), apns: a, kind: 'pool', title: (p.overall_status === 'Eligible' ? 'Eligible' : 'Eligible w/ flags') + ' parcel', addr: '', acres: p.acres, zone: p.zone, juris: p.subarea, lat: c.lat, lon: c.lng,
     lines: ['APN ' + p.apns, p.subarea, p.acres + ' ac · zone ' + p.zone, 'Potential (footprint proxy): ' + p.potential, 'Flags: ' + (p.flagged_criteria || 'none'), 'Single parcel; contiguous assemblages are in the workbook'], own: ownerLines(p), note: '' }; }
   function reviewBox(rec) {
@@ -180,7 +181,7 @@
     KEYS[rec.key] = rec;
     return '<div class="pp"><h3>' + esc(rec.title) + '</h3>' + rec.lines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') +
       (rec.note ? '<div><i>' + esc(rec.note) + '</i></div>' : '') +
-      '<div class="k">' + (rec.own ? rec.own.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') : 'Owner / assessed value: not in this lookup') + '<div>Last sale: not in free data</div></div>' +
+      '<div class="k">' + (rec.own ? rec.own.map(function (l) { return '<div>' + (typeof l === 'string' ? esc(l) : esc(l.t) + ' <a target="_blank" rel="noopener" href="' + esc(l.u) + '">&#8599;</a>') + '</div>'; }).join('') : 'Owner / assessed value: not in this lookup') + '<div>Last sale: not in free data</div></div>' +
       '<div><a target="_blank" rel="noopener" href="' + gmaps(rec.lat, rec.lon) + '">Google Maps</a> · <a target="_blank" rel="noopener" href="' + earth(rec.lat, rec.lon) + '">Google Earth</a></div>' + reviewBox(rec) + '</div>';
   }
   function gradeOf(rec) { var s = siteFor(rec); return s && s.grade ? s.grade : ''; }
@@ -231,7 +232,7 @@
       '<label><input type="checkbox" data-l="F" checked><span class="sw" style="background:#fdae61"></span>Eligible w/ flags (not built-out)</label>' +
       '<label><input type="checkbox" data-l="built"><span class="sw" style="background:#999"></span>Built-out eligible sites &ge;0.5 ac</label>' +
       '<label><input type="checkbox" data-l="rev"> Reviewed only (grade set)</label>' +
-      '<div class="note">Reviewed = thick black outline + badge. Unreviewed = dashed. Click any parcel at zoom 16+ for live parcel lookup (RCA parcel layer) and screening result (CAL FIRE, MSHCP conserved land etc. = Likely ineligible with reasons).<br>Owner mailing address, absentee flag and assessed land / improvement values: County Assessor via County GIS open data (2026-12-01); owner names are not in the County public file. Unincorporated zoning = County Planning layer (2026-11-28). Screen run 2026-12-10 (rules v2). MSHCP criteria cells = FLAG.</div></div>';
+      '<div class="note">Reviewed = thick black outline + badge. Unreviewed = dashed. Click any parcel at zoom 16+ for live parcel lookup (RCA parcel layer) and screening result (CAL FIRE, MSHCP conserved land etc. = Likely ineligible with reasons).<br>Owner mailing address, absentee flag and assessed land / improvement values: County Assessor via County GIS open data (2026-12-01); owner names: pulled by browser from the County parcel layer for the top-15 APNs (2026-12-10); other parcels show a County lookup link. Unincorporated zoning = County Planning layer (2026-11-28). Screen run 2026-12-10 (rules v2). MSHCP criteria cells = FLAG.</div></div>';
     document.body.appendChild(d); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
     document.getElementById('fp-toggle').onclick = function () { var b = document.getElementById('fp-body'); b.style.display = b.style.display === 'none' ? '' : 'none'; this.textContent = b.style.display === 'none' ? 'show' : 'hide'; };
     d.addEventListener('change', applyFilters);
@@ -255,7 +256,7 @@
       var b = gl.getBounds().getCenter();
       var res = out ? ['Screen result: LIKELY INELIGIBLE (' + (out[3] || 0) + ' flags)', 'Zone ' + (out[0] || '?') + (out[1] ? ' · GP ' + out[1] : '')].concat(out[2].map(function (t) { return 'FAIL ' + t; })) : (apnIndex[d] ? ['Screen result: eligible-pool parcel (see colored polygon)'] : ['Not in the screened result set: built-out, non-residential, or filtered out upstream. Not checked.']);
       var rec = { key: d, apns: [d], kind: 'lookup', title: 'Parcel ' + fm9(d), addr: pr.situs_street || '', zone: out ? out[0] : '', juris: '', lat: b.lat, lon: b.lng, acres: null,
-        lines: [(pr.situs_street ? pr.situs_street + (pr.situs_city ? ', ' + pr.situs_city : '') : '(no situs address)'), 'Assessor class: ' + (pr.class_code || 'n/a') + (pr.geo_acreage ? ' · ' + (+pr.geo_acreage).toFixed(2) + ' ac' : ''), (pr.criteria_cell ? 'MSHCP criteria cell ' + pr.criteria_cell : 'Not in an MSHCP criteria cell'), '(RCA parcel info layer, live)'].concat(res), own: ['Owner: name not in County public data (withheld)'].concat(pr.mail_street ? ['Mailing address: ' + pr.mail_street + (pr.mail_city ? ', ' + pr.mail_city : '')] : []), note: '' };
+        lines: [(pr.situs_street ? pr.situs_street + (pr.situs_city ? ', ' + pr.situs_city : '') : '(no situs address)'), 'Assessor class: ' + (pr.class_code || 'n/a') + (pr.geo_acreage ? ' · ' + (+pr.geo_acreage).toFixed(2) + ' ac' : ''), (pr.criteria_cell ? 'MSHCP criteria cell ' + pr.criteria_cell : 'Not in an MSHCP criteria cell'), '(RCA parcel info layer, live)'].concat(res), own: [{ t: 'Owner: not in free download, County lookup', u: CTYLAYER }].concat(pr.mail_street ? ['Mailing address: ' + pr.mail_street + (pr.mail_city ? ', ' + pr.mail_city : '')] : []), note: '' };
       L.popup({ maxWidth: 340, autoPan: true, autoPanPaddingTopLeft: [10, 50] }).setLatLng(b).setContent(popupHtml(rec)).openOn(map);
     } catch (e) { console.warn('lookup', e); setState('Parcel lookup failed: ' + (e.message || 'error')); }
   }
