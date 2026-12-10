@@ -8,19 +8,19 @@
   var css = '.abck{margin:6px 0 4px;border-top:1px solid #e5e7eb;padding-top:4px}.abck h4{margin:2px 0 4px;font-size:13px}' +
     '.abck .cnt{font-weight:normal;color:#555;font-size:12px}.abck table{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed}' +
     '.abck td{border-bottom:1px solid #f0f0f0;padding:3px 2px;vertical-align:top;word-wrap:break-word;overflow-wrap:anywhere}.abck td.s{width:86px;font-weight:600;text-align:right}' +
-    '.abck .P{color:#15803d}.abck .F{color:#b45309}.abck .X{color:#b91c1c}.abck .N{color:#6b7280}.abck .ref{color:#888;font-size:11px}.abck .an{font-weight:normal;color:#444;font-size:11px;text-align:left}' +
+    '.abck .P{color:#15803d}.abck .F{color:#b45309}.abck .X{color:#b91c1c}.abck .N{color:#6b7280}.abck .ref{color:#888;font-size:11px}.abck td.an{font-weight:normal;color:#374151;font-size:12px;text-align:left;padding:0 2px 5px}' +
     '.abck tr.hl td{background:#fff7ed}.abck tr.hx td{background:#fef2f2}' +
     '@media (max-width:767px){.leaflet-popup-content{max-height:calc(100vh - var(--bh,30px) - 96px)!important;max-height:calc(100dvh - var(--bh,30px) - 96px)!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;width:calc(100vw - 60px)!important;max-width:calc(100vw - 60px)!important;box-sizing:border-box}' +
     '.leaflet-popup-content-wrapper{max-width:calc(100vw - 16px)!important}' +
-    'body.pp-open .leaflet-control-zoom,body.pp-open #fpanel{display:none!important}}';
+    'body.pp-open .leaflet-control-zoom,body.pp-open .leaflet-control-layers,body.pp-open #fpanel{display:none!important}}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   function html(crit, c, an) {
     if (!crit || !c) return '<div class="abck"><h4>AB 1751 checks</h4><div class="N">Per-criterion results not in this map version.</div></div>';
     var n = { X: 0, F: 0, N: 0, P: 0 }, rows = '';
     crit.forEach(function (k, i) {
       var s = c.charAt(i) || 'N'; n[s] = (n[s] || 0) + 1;
-      var note = (k[0] === 'airport' && an) ? '<div class="an">' + esc(an) + '</div>' : '';
-      rows += '<tr class="' + (s === 'X' ? 'hx' : s === 'F' ? 'hl' : '') + '"><td>' + esc(k[1]) + '<div class="ref">' + esc(k[2] || '') + '</div></td><td class="s ' + s + '">' + CN[s] + note + '</td></tr>';
+      var cls = s === 'X' ? 'hx' : s === 'F' ? 'hl' : '', note = (k[0] === 'airport' && an) ? '<tr class="' + cls + '"><td colspan="2" class="an">' + esc(an) + '</td></tr>' : '';
+      rows += '<tr class="' + cls + '"><td>' + esc(k[1]) + '<div class="ref">' + esc(k[2] || '') + '</div></td><td class="s ' + s + '">' + CN[s] + '</td></tr>' + note;
     });
     return '<div class="abck"><h4>AB 1751 checks (' + crit.length + ') <span class="cnt">' + n.X + ' fail · ' + n.F + ' flag · ' + n.N + ' not checked · ' + n.P + ' pass</span></h4><table>' + rows + '</table></div>';
   }
