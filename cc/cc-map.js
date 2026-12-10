@@ -170,7 +170,7 @@
     KEYS[rec.key] = rec;
     return '<div class="pp"><h3>' + esc(rec.title) + '</h3>' + rec.lines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') +
       (rec.note ? '<div><i>' + esc(rec.note) + '</i></div>' : '') +
-      '<div class="k">Owner: needs Assessor lookup · land/improvement values + deed date in the workbook</div>' +
+      (window.OwnerInfo ? OwnerInfo.slotHtml('cc', rec.apns) : '<div class="k">Owner: not available</div>') +
       '<div><a target="_blank" rel="noopener" href="' + gmaps(rec.lat, rec.lon) + '">Google Maps</a> · <a target="_blank" rel="noopener" href="' + earth(rec.lat, rec.lon) + '">Google Earth</a></div>' + reviewBox(rec) + '</div>';
   }
   function gradeOf(rec) { var s = siteFor(rec); return s && s.grade ? s.grade : ''; }
@@ -221,7 +221,7 @@
       '<label><input type="checkbox" data-l="F" checked><span class="sw" style="background:#fdae61"></span>Eligible w/ flags (not built-out)</label>' +
       '<label><input type="checkbox" data-l="built"><span class="sw" style="background:#999"></span>Built-out eligible sites &ge;0.5 ac</label>' +
       '<label><input type="checkbox" data-l="rev"> Reviewed only (grade set)</label>' +
-      '<div class="note">Reviewed = thick black outline + badge. Unreviewed = dashed. Click any parcel at zoom 16+ for a live Contra Costa parcel lookup and screening result (CAL FIRE, existing housing etc. = Likely ineligible with reasons).<br>Owner: needs Assessor lookup. Screen run 2026-12-09 (rules v2). SB 79 n/a in CC; no Coastal Zone.</div></div>';
+      '<div class="note">Reviewed = thick black outline + badge. Unreviewed = dashed. Click any parcel at zoom 16+ for a live Contra Costa parcel lookup and screening result (CAL FIRE, existing housing etc. = Likely ineligible with reasons).<br>Owner info: looked up live in each popup (Contra Costa publishes mailing address and values, not names). Screen run 2026-12-09 (rules v2). SB 79 n/a in CC; no Coastal Zone.</div></div>';
     document.body.appendChild(d); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
     document.getElementById('fp-toggle').onclick = function () { var b = document.getElementById('fp-body'); b.style.display = b.style.display === 'none' ? '' : 'none'; this.textContent = b.style.display === 'none' ? 'show' : 'hide'; };
     d.addEventListener('change', applyFilters);

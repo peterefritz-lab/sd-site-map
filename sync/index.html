@@ -1591,6 +1591,24 @@ body.test-map #panel{top:calc(var(--tbh,32px) + 24px) !important}
       map.on('popupclose', function(){ document.body.classList.remove('rev-pop-open'); });
       map.on('popupopen', function(e){
         document.body.classList.add('rev-pop-open');
+        /* Owner / assessor record (live from the County Assessor parcel layer), kept in the popup even if the review box re-renders it. */
+        try{
+          if(window.OwnerInfo && e.popup && e.popup.getElement){
+            const src0=e.popup._source; let ap='';
+            if(src0 && src0._si!=null && typeof SITES!=='undefined') ap=String((SITES[src0._si]||[])[14]||'');
+            else if(src0 && src0.feature && src0.feature.properties && src0.feature.properties.a) ap=String(src0.feature.properties.a);
+            const ensure=()=>{
+              const el0=e.popup.getElement(); if(!el0||!ap) return;
+              const cont=el0.querySelector('.leaflet-popup-content'); if(!cont||cont.querySelector('.own-slot')) return;
+              const host0=cont.querySelector('.pop')||cont; const rb=host0.querySelector('.revbox, .rev-box, #revbox');
+              const html=window.OwnerInfo.slotHtml('sd', ap);
+              const sec0=host0.querySelector('.sec'); if(sec0) sec0.insertAdjacentHTML('afterend', html); else if(rb) rb.insertAdjacentHTML('beforebegin', html); else host0.insertAdjacentHTML('beforeend', html);
+            };
+            ensure();
+            const cont1=e.popup.getElement() && e.popup.getElement().querySelector('.leaflet-popup-content');
+            if(cont1 && window.MutationObserver){ const mo=new MutationObserver(ensure); mo.observe(cont1,{childList:true,subtree:true}); e.popup.once && e.popup.once('remove',()=>mo.disconnect()); }
+          }
+        }catch(err){}
         /* Phone width: fold the Layers & Filters panel and the ranked list away so they do not cover the popup. */
         try{
           if(window.matchMedia && window.matchMedia('(max-width:767px)').matches){
@@ -2089,6 +2107,7 @@ body.test-map #panel{top:calc(var(--tbh,32px) + 24px) !important}
 </script>
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
+<script src="owner.js?v=1"></script>
 <script src="portal-sync.js?v=earth2"></script>
-<script src="map-ui.js?v=layers2"></script>
+<script src="map-ui.js?v=layers3"></script>
 </body></html>

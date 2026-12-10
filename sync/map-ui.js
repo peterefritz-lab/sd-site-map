@@ -505,6 +505,7 @@
       '<div>Current use: ' + esc(use) + (a.unitqty ? ' · ' + a.unitqty + ' unit' + (a.unitqty > 1 ? 's' : '') : '') + '</div>' +
       '<div>Owner type (assessor): ' + esc(own) + '</div>' +
       '<div>Assessed land ' + (a.asr_land != null ? money(a.asr_land) : 'n/a') + ' · improvements ' + (a.asr_impr != null ? money(a.asr_impr) : 'n/a') + '</div>' +
+      (window.OwnerInfo ? OwnerInfo.slotHtml('sd', l._apns) : '') +
       '</div></div>';
     return h;
   }

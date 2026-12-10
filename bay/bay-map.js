@@ -174,7 +174,7 @@
     KEYS[rec.key] = rec;
     return '<div class="pp"><h3>' + esc(rec.title) + '</h3>' + rec.lines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') +
       (rec.note ? '<div><i>' + esc(rec.note) + '</i></div>' : '') +
-      '<div class="k">Owner: needs Assessor lookup · assessed value / last sale: not in free data</div>' +
+      (window.OwnerInfo ? OwnerInfo.slotHtml('bay', rec.apns) : '<div class="k">Owner: not available</div>') +
       '<div><a target="_blank" rel="noopener" href="' + gmaps(rec.lat, rec.lon) + '">Google Maps</a> · <a target="_blank" rel="noopener" href="' + earth(rec.lat, rec.lon) + '">Google Earth</a></div>' + reviewBox(rec) + '</div>';
   }
   function gradeOf(rec) { var s = siteFor(rec); return s && s.grade ? s.grade : ''; }
@@ -225,7 +225,7 @@
       '<label><input type="checkbox" data-l="F" checked><span class="sw" style="background:#fdae61"></span>Eligible w/ flags (not built-out)</label>' +
       '<label><input type="checkbox" data-l="built"><span class="sw" style="background:#999"></span>Built-out eligible sites &ge;0.5 ac</label>' +
       '<label><input type="checkbox" data-l="rev"> Reviewed only (grade set)</label>' +
-      '<div class="note">Reviewed = thick black outline + badge. Unreviewed = dashed. Click any parcel at zoom 16+ for a live San Mateo / Santa Clara parcel lookup and screening result (CAL FIRE, duplex-only etc. = Likely ineligible with reasons).<br>Owner / value: needs Assessor lookup. Inputs Oct 2026; rules v2 2026-12-09. Top labels SM# = San Mateo, SC# = Santa Clara. Coastal Zone sites are flagged, not ranked. Gilroy, Morgan Hill and rural south Santa Clara County not screened.</div></div>';
+      '<div class="note">Reviewed = thick black outline + badge. Unreviewed = dashed. Click any parcel at zoom 16+ for a live San Mateo / Santa Clara parcel lookup and screening result (CAL FIRE, duplex-only etc. = Likely ineligible with reasons).<br>Owner / assessed values: looked up live from the county when a popup opens (names where the county publishes them). Inputs Oct 2026; rules v2 2026-12-09. Top labels SM# = San Mateo, SC# = Santa Clara. Coastal Zone sites are flagged, not ranked. Gilroy, Morgan Hill and rural south Santa Clara County not screened.</div></div>';
     document.body.appendChild(d); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
     document.getElementById('fp-toggle').onclick = function () { var b = document.getElementById('fp-body'); b.style.display = b.style.display === 'none' ? '' : 'none'; this.textContent = b.style.display === 'none' ? 'show' : 'hide'; };
     d.addEventListener('change', applyFilters);
