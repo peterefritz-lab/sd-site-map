@@ -2,6 +2,14 @@
    Map data is NOT in this page: it is loaded from public.map_data (datasets bay_current, bay_out) after a member signs in. */
 (function () {
   'use strict';
+  /* Banner-aware layout (fix 2026-12-10): the banner wraps to 2-4 lines on narrower windows, so popup auto-pan padding and map controls follow its live height. */
+  (function () {
+    function bh() { var b = document.getElementById('banner'); return b ? b.offsetHeight : 30; }
+    function sync() { document.documentElement.style.setProperty('--bh', bh() + 'px'); }
+    sync(); window.addEventListener('resize', sync); window.addEventListener('load', sync);
+    var P = window.L && window.L.Popup && window.L.Popup.prototype;
+    if (P && P._adjustPan && !P._bannerPatched) { var orig = P._adjustPan; P._adjustPan = function () { this.options.autoPanPaddingTopLeft = [10, bh() + 14]; return orig.apply(this, arguments); }; P._bannerPatched = true; }
+  })();
   var CFG = window.PORTAL_CONFIG || {};
   var sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
   var SMCGIS = 'https://gis.smcgov.org/maps/rest/services/PLANNING/PLN_LAYERS_DMZ/MapServer/0/query';
