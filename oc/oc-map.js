@@ -110,7 +110,7 @@
   function recFromTop(p) { return { key: p.site_id, apns: apnList(p.apns), kind: p.role, title: (p.role === 'top' ? 'TOP ' + p.rank + ' · ' : 'Excluded at aerial/web check · ') + p.site_id, addr: p.addr, acres: p.acres, units: p.units, zone: p.zones, juris: p.subarea, lat: p.lat, lon: p.lon,
     lines: [p.addr || '(no situs address in OC data)', 'APN(s): ' + p.apns, p.subarea, p.acres + ' ac combined · ~' + p.units + ' homes @ 22.5 du/ac (cap 150)', 'Zone: ' + p.zones, 'Slope: ' + (p.slope_status || ''), 'Flags: ' + (p.flags || 'none')], note: p.use }; }
   function recFromPool(p, c) { var a = apnList(p.apns); return { key: a[0] || ('PID' + Math.round(c.lat * 1e5)), apns: a, kind: 'pool', title: (p.overall_status === 'Eligible' ? 'Eligible' : 'Eligible w/ flags') + ' parcel', addr: '', acres: p.acres, zone: p.zone, juris: p.subarea, lat: c.lat, lon: c.lng,
-    lines: ['APN ' + p.apns, p.subarea, p.acres + ' ac · zone ' + p.zone, 'Potential (footprint proxy): ' + p.potential, 'Flags: ' + (p.flagged_criteria || 'none'), 'Single parcel; contiguous assemblages are in the workbook'], note: '' }; }
+    lines: ['APN ' + p.apns, p.subarea, p.acres + ' ac · zone ' + p.zone, 'Potential (footprint proxy): ' + p.potential, 'Flags: ' + (p.flagged_criteria || 'none'), 'Slope (3DEP): ' + (p.slope_status || 'n/a') + (p.slope_detail ? ' - ' + p.slope_detail : '') + (p.slope_site ? ' (site ' + p.slope_site + ')' : ''), 'Single parcel; contiguous assemblages are in the workbook'], note: '' }; }
   function reviewBox(rec) {
     var s = siteFor(rec), link = portalBase() && s ? portalBase() + '#/sites/orange/portal/' + encodeURIComponent(s.code) : '';
     var list = s ? comments.filter(function (c) { return c.entity_id === s.id && !c.deleted_at; }) : [];
