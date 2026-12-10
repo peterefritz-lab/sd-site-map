@@ -8,7 +8,38 @@
     function sync() { document.documentElement.style.setProperty('--bh', bh() + 'px'); }
     sync(); window.addEventListener('resize', sync); window.addEventListener('load', sync);
     var P = window.L && window.L.Popup && window.L.Popup.prototype;
-    if (P && P._adjustPan && !P._bannerPatched) { var orig = P._adjustPan; P._adjustPan = function () { this.options.autoPanPaddingTopLeft = [10, bh() + 14]; return orig.apply(this, arguments); }; P._bannerPatched = true; }
+    function narrow() { return window.matchMedia && window.matchMedia('(max-width:767px)').matches; }
+    /* Phone width: the Layers & filters panel would sit on top of an open popup, so it folds itself away while a popup is open and comes back when the last popup closes. */
+    function foldPanel() {
+      if (!narrow()) return;
+      var b = document.getElementById('fp-body'), t = document.getElementById('fp-toggle');
+      if (b && t && b.style.display !== 'none') { t.click(); window.__fpAutoFolded = true; }
+    }
+    function unfoldPanel() {
+      if (!window.__fpAutoFolded) return;
+      setTimeout(function () {
+        if (document.querySelectorAll('.leaflet-popup').length) return;
+        window.__fpAutoFolded = false;
+        var b = document.getElementById('fp-body'), t = document.getElementById('fp-toggle');
+        if (b && t && b.style.display === 'none') t.click();
+      }, 0);
+    }
+    function topPad() {
+      var pad = bh() + 14, fp = document.getElementById('fpanel');
+      if (narrow() && fp) { var r = fp.getBoundingClientRect(); if (r.bottom > 0) pad = Math.max(pad, Math.ceil(r.bottom) + 8); }
+      return pad;
+    }
+    function rightPad() { /* wide screens: keep the popup left of the open Layers & filters panel */
+      var fp = document.getElementById('fpanel');
+      if (!narrow() && fp && fp.getBoundingClientRect().left > window.innerWidth / 2) return Math.max(10, Math.ceil(window.innerWidth - fp.getBoundingClientRect().left) + 10);
+      return 10;
+    }
+    if (P && P._adjustPan && !P._bannerPatched) {
+      var orig = P._adjustPan; P._adjustPan = function () { this.options.autoPanPaddingTopLeft = [10, topPad()]; this.options.autoPanPaddingBottomRight = [rightPad(), 24]; return orig.apply(this, arguments); };
+      var oAdd = P.onAdd; P.onAdd = function () { foldPanel(); return oAdd.apply(this, arguments); };
+      var oRem = P.onRemove; P.onRemove = function () { var r = oRem.apply(this, arguments); unfoldPanel(); return r; };
+      P._bannerPatched = true;
+    }
   })();
   var CFG = window.PORTAL_CONFIG || {};
   var sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>Shared: AB 1751 screen - San Diego County</title>
+<html><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Shared: AB 1751 screen - San Diego County</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>/* required styles */
 
@@ -737,26 +737,26 @@ body.rank-open #rankpanel{display:block}
 
 /* win over mobile_map.css positions */
 body.test-map #test-banner{z-index:1300}
-body.test-map #filters-toggle{top:52px !important}
-body.test-map #list-toggle{top:94px !important}
-body.test-map .leaflet-top.leaflet-left{margin-top:52px}
+body.test-map #filters-toggle{top:calc(var(--tbh,32px) + 20px) !important}
+body.test-map #list-toggle{top:calc(var(--tbh,32px) + 62px) !important}
+body.test-map .leaflet-top.leaflet-left{margin-top:calc(var(--tbh,32px) + 20px)}
 @media (max-width:767px){
-  body.test-map #filters-toggle{top:52px !important;right:10px}
-  body.test-map #list-toggle{top:94px !important;right:10px}
-  body.test-map #rankpanel{top:52px}
+  body.test-map #filters-toggle{top:calc(var(--tbh,32px) + 20px) !important;right:10px}
+  body.test-map #list-toggle{top:calc(var(--tbh,32px) + 62px) !important;right:10px}
+  body.test-map #rankpanel{top:calc(var(--tbh,32px) + 20px)}
 }
 
 /* Keep filters, list, and panels below the TEST banner; leave room for the stacked buttons. */
-body.test-map #panel{top:56px !important}
+body.test-map #panel{top:calc(var(--tbh,32px) + 24px) !important}
 @media (max-width:767px){
   body.test-map #panel{
-    top:56px !important;
+    top:calc(var(--tbh,32px) + 24px) !important;
     max-height:70vh !important;
   }
   body.test-map.filters-open #panel,
   body.test-map.filters-open #panel-head{padding-right:100px}
   body.test-map #rankpanel{
-    top:56px !important;
+    top:calc(var(--tbh,32px) + 24px) !important;
     left:8px;right:8px;width:auto;
     padding-right:100px;
     max-height:70vh;
@@ -1265,26 +1265,26 @@ body.rank-open #rankpanel{display:block}
 
 /* win over mobile_map.css positions */
 body.test-map #test-banner{z-index:1300}
-body.test-map #filters-toggle{top:52px !important}
-body.test-map #list-toggle{top:94px !important}
-body.test-map .leaflet-top.leaflet-left{margin-top:52px}
+body.test-map #filters-toggle{top:calc(var(--tbh,32px) + 20px) !important}
+body.test-map #list-toggle{top:calc(var(--tbh,32px) + 62px) !important}
+body.test-map .leaflet-top.leaflet-left{margin-top:calc(var(--tbh,32px) + 20px)}
 @media (max-width:767px){
-  body.test-map #filters-toggle{top:52px !important;right:10px}
-  body.test-map #list-toggle{top:94px !important;right:10px}
-  body.test-map #rankpanel{top:52px}
+  body.test-map #filters-toggle{top:calc(var(--tbh,32px) + 20px) !important;right:10px}
+  body.test-map #list-toggle{top:calc(var(--tbh,32px) + 62px) !important;right:10px}
+  body.test-map #rankpanel{top:calc(var(--tbh,32px) + 20px)}
 }
 
 /* Keep filters, list, and panels below the TEST banner; leave room for the stacked buttons. */
-body.test-map #panel{top:56px !important}
+body.test-map #panel{top:calc(var(--tbh,32px) + 24px) !important}
 @media (max-width:767px){
   body.test-map #panel{
-    top:56px !important;
+    top:calc(var(--tbh,32px) + 24px) !important;
     max-height:70vh !important;
   }
   body.test-map.filters-open #panel,
   body.test-map.filters-open #panel-head{padding-right:100px}
   body.test-map #rankpanel{
-    top:56px !important;
+    top:calc(var(--tbh,32px) + 24px) !important;
     left:8px;right:8px;width:auto;
     padding-right:100px;
     max-height:70vh;
@@ -1591,6 +1591,15 @@ body.test-map #panel{top:56px !important}
       map.on('popupclose', function(){ document.body.classList.remove('rev-pop-open'); });
       map.on('popupopen', function(e){
         document.body.classList.add('rev-pop-open');
+        /* Phone width: fold the Layers & Filters panel and the ranked list away so they do not cover the popup. */
+        try{
+          if(window.matchMedia && window.matchMedia('(max-width:767px)').matches){
+            const cl=document.getElementById('filters-close');
+            if(document.body.classList.contains('filters-open') && cl) cl.click();
+            const rc=document.getElementById('rank-close');
+            if(document.body.classList.contains('rank-open') && rc) rc.click();
+          }
+        }catch(err){}
         try{
           const el=e.popup && e.popup.getElement && e.popup.getElement();
           if(!el || el.querySelector('.revbox')) return;
@@ -1857,6 +1866,7 @@ body.test-map #panel{top:56px !important}
       b.innerHTML='Shared screening map (preview). <small class="sync-state">Sign in under Review tools to share edits with the portal.</small>';
       document.body.appendChild(b);
     }
+    syncTBH(); window.addEventListener('resize', syncTBH); window.addEventListener('load', syncTBH); setTimeout(syncTBH, 400);
     const h=document.querySelector('#panel-head h3');
     if(h && !h.textContent.startsWith('Shared')) h.textContent='Shared: '+h.textContent;
     document.title = 'Shared: '+document.title.replace(/^(Shared|TEST)(: | \u2014 )/,'');
@@ -2010,10 +2020,34 @@ body.test-map #panel{top:56px !important}
   }
 
 
+  /* Banner-aware (fix 2026-12-10): the TEST banner wraps to 2-4 lines on narrow windows, so padding and control offsets follow its live height. */
+  function tbh(){ const b=document.getElementById('test-banner'); return b ? b.offsetHeight : 32; }
+  function syncTBH(){ document.documentElement.style.setProperty('--tbh', tbh()+'px'); }
   function popupPad(){
     const mobile = window.matchMedia && window.matchMedia('(max-width:767px)').matches;
-    return [8, mobile ? 150 : 96];
+    let left = 8;
+    try{ /* wide screens: keep the popup to the right of the open Layers & Filters panel */
+      const pn = document.getElementById('panel');
+      if(!mobile && pn && getComputedStyle(pn).display!=='none'){ const r = pn.getBoundingClientRect(); if(r.width) left = Math.ceil(r.right) + 10; }
+    }catch(err){}
+    return [left, (mobile ? 150 : 96) + Math.max(0, tbh()-32)];
   }
+  function foldPanelsForPopup(){
+    try{ if(window.innerWidth < 900){
+      const cl=document.getElementById('filters-close'); if(document.body.classList.contains('filters-open') && cl) cl.click();
+      const rc=document.getElementById('rank-close'); if(document.body.classList.contains('rank-open') && rc) rc.click();
+    } }catch(err){}
+  }
+  /* All popups (screened sites, parcels, free-parcel lookups): never pan to a spot under the banner. */
+  (function(){
+    const P=window.L && window.L.Popup && window.L.Popup.prototype;
+    if(P && P._adjustPan && !P._tbhPatched){
+      const o=P._adjustPan;
+      P._adjustPan=function(){ const t=this.options.autoPanPaddingTopLeft||[8,0], need=popupPad(); this.options.autoPanPaddingTopLeft=[Math.max(t[0]||0,need[0]), Math.max(t[1]||0,need[1])]; return o.apply(this,arguments); };
+      const oa=P.onAdd; P.onAdd=function(){ foldPanelsForPopup(); return oa.apply(this,arguments); };
+      P._tbhPatched=true;
+    }
+  })();
   function bumpPopupPad(){
     const pad = popupPad();
     const apply = l => {
