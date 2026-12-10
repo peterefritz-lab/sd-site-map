@@ -157,9 +157,9 @@
     if (p.lv != null || p.iv != null) o.push('Assessed land ' + money(p.lv) + ' · improvements ' + money(p.iv) + ' (Prop 13 base-year values, not market)');
     return o;
   }
-  function recFromTop(p) { return { key: p.site_id, apns: apnList(p.apns), kind: p.role, title: (p.role === 'top' ? 'TOP ' + p.rank + ' · ' : 'Excluded at aerial/web check · ') + p.site_id, addr: p.addr, acres: p.acres, units: p.units, zone: p.zones, juris: p.subarea, lat: p.lat, lon: p.lon,
+  function recFromTop(p) { return { key: p.site_id, c: p.c, an: p.an, ax: p.ax, apns: apnList(p.apns), kind: p.role, title: (p.role === 'top' ? 'TOP ' + p.rank + ' · ' : (p.ax ? 'Excluded: airport-incompatible · ' : 'Excluded at aerial/web check · ')) + p.site_id, addr: p.addr, acres: p.acres, units: p.units, zone: p.zones, juris: p.subarea, lat: p.lat, lon: p.lon,
     lines: [p.addr || '(no situs address in county data)', 'APN(s): ' + p.apns, p.subarea, p.acres + ' ac combined · ~' + p.units + ' homes @ AB 1751 floor (22.5 du/ac; 15 in Canyon Lake/Calimesa; cap 150)', 'Zone: ' + p.zones, 'Slope: ' + (p.slope_status || ''), 'Flags: ' + (p.flags || 'none')].concat(p.stype && p.stype.charAt(0) === 'O' ? ['Same-owner group: touching parcels share one mailing address (owner-name proxy; names pulled for the top 15 only)'] : []), own: ownerLines(p), note: p.use }; }
-  function recFromPool(p, c) { var a = apnList(p.apns); return { key: a[0] || ('PID' + Math.round(c.lat * 1e5)), apns: a, kind: 'pool', title: (p.overall_status === 'Eligible' ? 'Eligible' : 'Eligible w/ flags') + ' parcel', addr: '', acres: p.acres, zone: p.zone, juris: p.subarea, lat: c.lat, lon: c.lng,
+  function recFromPool(p, c) { var a = apnList(p.apns); return { key: a[0] || ('PID' + Math.round(c.lat * 1e5)), apns: a, kind: 'pool', c: p.c, an: p.an, ax: p.ax, title: p.ax ? 'Excluded: airport - residential incompatible (not ranked)' : (p.overall_status === 'Eligible' ? 'Eligible' : 'Eligible w/ flags') + ' parcel', addr: '', acres: p.acres, zone: p.zone, juris: p.subarea, lat: c.lat, lon: c.lng,
     lines: ['APN ' + p.apns, p.subarea, p.acres + ' ac · zone ' + p.zone, 'Potential (footprint proxy): ' + p.potential, 'Flags: ' + (p.flagged_criteria || 'none'), 'Single parcel; contiguous assemblages are in the workbook'], own: ownerLines(p), note: '' }; }
   function reviewBox(rec) {
     var s = siteFor(rec), link = portalBase() && s ? portalBase() + '#/sites/riverside/portal/' + encodeURIComponent(s.code) : '';
@@ -180,13 +180,14 @@
   function popupHtml(rec) {
     KEYS[rec.key] = rec;
     return '<div class="pp"><h3>' + esc(rec.title) + '</h3>' + rec.lines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') +
+      (rec.c && window.ABChecks ? ABChecks.html(DATA && DATA.crit, rec.c, rec.an) : '') +
       (rec.note ? '<div><i>' + esc(rec.note) + '</i></div>' : '') +
       '<div class="k">' + (rec.own ? rec.own.map(function (l) { return '<div>' + (typeof l === 'string' ? esc(l) : esc(l.t) + ' <a target="_blank" rel="noopener" href="' + esc(l.u) + '">&#8599;</a>') + '</div>'; }).join('') : 'Owner / assessed value: not in this lookup') + '<div>Last sale: not in free data</div></div>' +
       '<div><a target="_blank" rel="noopener" href="' + gmaps(rec.lat, rec.lon) + '">Google Maps</a> · <a target="_blank" rel="noopener" href="' + earth(rec.lat, rec.lon) + '">Google Earth</a></div>' + reviewBox(rec) + '</div>';
   }
   function gradeOf(rec) { var s = siteFor(rec); return s && s.grade ? s.grade : ''; }
   function styleTop(f) { var p = f.properties, g = gradeOf({ key: p.site_id, apns: apnList(p.apns) }); return g ? { color: '#000', weight: 4, fillOpacity: .3, fillColor: CLS[p.role], dashArray: null } : { color: CLS[p.role], weight: 2.5, fillOpacity: .25, dashArray: p.role === 'excl' ? '4 4' : '5 4' }; }
-  function stylePool(f) { var p = f.properties, g = gradeOf({ key: apnList(p.apns)[0] || '', apns: apnList(p.apns) }), c = p.overall_status === 'Eligible' ? CLS.E : CLS.F; return g ? { color: '#000', weight: 3, fillColor: c, fillOpacity: .35, dashArray: null } : { color: c, weight: .8, fillColor: c, fillOpacity: .2, dashArray: '3 3' }; }
+  function stylePool(f) { var p = f.properties, g = gradeOf({ key: apnList(p.apns)[0] || '', apns: apnList(p.apns) }), c = p.ax ? '#4b5563' : (p.overall_status === 'Eligible' ? CLS.E : CLS.F); return g ? { color: '#000', weight: 3, fillColor: c, fillOpacity: .35, dashArray: null } : { color: c, weight: .8, fillColor: c, fillOpacity: .2, dashArray: '3 3' }; }
   function restyle() { layers.top.setStyle(styleTop); layers.pool.setStyle(stylePool); drawBadges(); }
   function drawBadges() {
     badgeLayer.clearLayers(); var seen = {};
@@ -206,6 +207,7 @@
   function startMap() {
     document.getElementById('map').style.paddingTop = '0';
     map = L.map('map', { preferCanvas: true, zoomControl: true }).setView([33.65, -117.20], 10);
+    if (window.ABChecks) ABChecks.hookPopupClass(map);
     var osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: 'OSM' }).addTo(map);
     var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, attribution: 'Esri World Imagery' });
     L.control.layers({ 'Street': osm, 'Aerial': sat }, null, { position: 'bottomright' }).addTo(map);
@@ -230,6 +232,8 @@
       '<label><input type="checkbox" data-l="top" checked><span class="sw" style="background:#e00000"></span>Top 15 + excluded at check</label>' +
       '<label><input type="checkbox" data-l="E" checked><span class="sw" style="background:#1a9850"></span>Eligible (not built-out)</label>' +
       '<label><input type="checkbox" data-l="F" checked><span class="sw" style="background:#fdae61"></span>Eligible w/ flags (not built-out)</label>' +
+      '<label><input type="checkbox" data-l="AX" checked><span class="sw" style="background:#4b5563"></span>Excluded: airport-incompatible (not ranked)</label>' +
+      '<label><input type="checkbox" data-l="APT"><span class="sw" style="background:#dc2626;opacity:.5"></span>Airport plan zones (ALUCP noise / safety)</label>' +
       '<label><input type="checkbox" data-l="built"><span class="sw" style="background:#999"></span>Built-out eligible sites &ge;0.5 ac</label>' +
       '<label><input type="checkbox" data-l="rev"> Reviewed only (grade set)</label>' +
       '<div class="note">Reviewed = thick black outline + badge. Unreviewed = dashed. Click any parcel at zoom 16+ for live parcel lookup (RCA parcel layer) and screening result (CAL FIRE, MSHCP conserved land etc. = Likely ineligible with reasons).<br>Owner mailing address, absentee flag and assessed land / improvement values: County Assessor via County GIS open data (2026-12-01); owner names: pulled by browser from the County parcel layer for the top-15 APNs (2026-12-10); other parcels show a County lookup link. Unincorporated zoning = County Planning layer (2026-11-28). Screen run 2026-12-10 (rules v2). MSHCP criteria cells = FLAG.</div></div>';
@@ -240,8 +244,8 @@
   function applyFilters() {
     var v = {}; document.querySelectorAll('#fpanel [data-l]').forEach(function (c) { v[c.getAttribute('data-l')] = c.checked; });
     function set(l, on) { if (on && !map.hasLayer(l)) map.addLayer(l); if (!on && map.hasLayer(l)) map.removeLayer(l); }
-    set(layers.top, v.top); set(layers.marks, v.top); set(layers.built, v.built);
-    layers.pool.eachLayer(function (l) { var p = l.feature.properties, ok = (p.overall_status === 'Eligible' ? v.E : v.F) && (!v.rev || gradeOf({ key: apnList(p.apns)[0] || '', apns: apnList(p.apns) })); l.setStyle(ok ? stylePool(l.feature) : { opacity: 0, fillOpacity: 0, interactive: false }); if (l._path) l._path.style.pointerEvents = ok ? '' : 'none'; if (!ok) l.options.interactive = false; else l.options.interactive = true; });
+    set(layers.top, v.top); set(layers.marks, v.top); set(layers.built, v.built); if (window.ABChecks) ABChecks.airportLayer(map, 'rv', v.APT);
+    layers.pool.eachLayer(function (l) { var p = l.feature.properties, ok = (p.ax ? v.AX : (p.overall_status === 'Eligible' ? v.E : v.F)) && (!v.rev || gradeOf({ key: apnList(p.apns)[0] || '', apns: apnList(p.apns) })); l.setStyle(ok ? stylePool(l.feature) : { opacity: 0, fillOpacity: 0, interactive: false }); if (l._path) l._path.style.pointerEvents = ok ? '' : 'none'; if (!ok) l.options.interactive = false; else l.options.interactive = true; });
     if (v.rev) layers.top.eachLayer(function (l) { if (!gradeOf({ key: l.feature.properties.site_id, apns: apnList(l.feature.properties.apns) })) l.setStyle({ opacity: 0, fillOpacity: 0 }); });
   }
   /* live Riverside parcel lookup (RCA parcel info layer) for any parcel, screened or not */
