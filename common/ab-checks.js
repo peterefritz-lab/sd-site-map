@@ -19,7 +19,7 @@
     var n = { X: 0, F: 0, N: 0, P: 0 }, rows = '';
     crit.forEach(function (k, i) {
       var s = c.charAt(i) || 'N'; n[s] = (n[s] || 0) + 1;
-      var cls = s === 'X' ? 'hx' : s === 'F' ? 'hl' : '', note = (k[0] === 'airport' && an) ? '<tr class="' + cls + '"><td colspan="2" class="an">' + esc(an) + '</td></tr>' : '';
+      var cls = s === 'X' ? 'hx' : s === 'F' ? 'hl' : '', note = (k[0] === 'coastal' && (s === 'F' || s === 'X')) ? '<tr class="' + cls + '"><td colspan="2" class="an">Inside the Coastal Zone: a coastal development permit (CDP) would be needed.</td></tr>' : (k[0] === 'airport' && an) ? '<tr class="' + cls + '"><td colspan="2" class="an">' + esc(an) + '</td></tr>' : '';
       rows += '<tr class="' + cls + '"><td>' + esc(k[1]) + '<div class="ref">' + esc(k[2] || '') + '</div></td><td class="s ' + s + '">' + CN[s] + '</td></tr>' + note;
     });
     return '<div class="abck"><h4>AB 1751 checks (' + crit.length + ') <span class="cnt">' + n.X + ' fail · ' + n.F + ' flag · ' + n.N + ' not checked · ' + n.P + ' pass</span></h4><table>' + rows + '</table></div>';
