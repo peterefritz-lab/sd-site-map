@@ -316,8 +316,25 @@
   }
 
   /* ---------- #apn= deep link from the portal ---------- */
+  /* Deep links (2026-12-16): ?site=ID or #site=ID opens that site's popup; ?apn= also accepted alongside #apn=. */
+  function dlParam(name) {
+    var re = new RegExp('[#&?]' + name + '=([^&#]+)', 'i'), m = re.exec(location.hash || '') || re.exec(location.search || '');
+    if (!m) return '';
+    try { return decodeURIComponent(m[1]).trim(); } catch (e) { return m[1].trim(); }
+  }
   function deepLink() {
-    var m = /[#&]apn=([0-9-]+)/.exec(location.hash || ''); if (!m || !window.__rev) return;
+    if (!window.__rev) return;
+    var sid = dlParam('site');
+    if (sid && typeof SITES !== 'undefined') {
+      var hit = SITES.find(function (t) { return String(t[0]).toUpperCase() === sid.toUpperCase(); });
+      if (hit) {
+        setTimeout(function () { window.__rev.zoomToKey(String(hit[0]), true); }, 300);
+        setTimeout(function () { document.querySelectorAll('.revbox').forEach(syncBox); }, 900);
+        return;
+      }
+    }
+    var ap = dlParam('apn'); if (!ap) return;
+    var m = [null, ap];
     var apn = digits(m[1]); if (!apn) return;
     setTimeout(function () { window.__rev.zoomToKey(mapKeyForApn(apn), true); }, 300);
     setTimeout(function () { document.querySelectorAll('.revbox').forEach(syncBox); }, 900);

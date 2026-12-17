@@ -1724,6 +1724,14 @@ body.test-map #panel{top:calc(var(--tbh,32px) + 24px) !important}
   function zoomToKey(key, openPop){
     const l=layerForKey(key);
     if(l && l.getBounds && l.getBounds().isValid()){
+      // Deep links to sub-sites (O/V): make sure the outline is on the map so its popup can open.
+      try{
+        if(l._si!=null && !map.hasLayer(l)){
+          const grp=(SITES[l._si][1]=='C')?siteLayers.C:siteLayers.S;
+          if(!map.hasLayer(grp)) map.addLayer(grp);
+          if(!grp.hasLayer(l)) grp.addLayer(l);
+        }
+      }catch(e){}
       map.fitBounds(l.getBounds(), {maxZoom:18, padding:[40,40]});
       if(openPop && l.openPopup) setTimeout(()=>l.openPopup(), 250);
       return;
@@ -2110,6 +2118,7 @@ body.test-map #panel{top:calc(var(--tbh,32px) + 24px) !important}
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="owner.js?v=1"></script>
-<script src="portal-sync.js?v=earth2"></script>
+<script src="portal-sync.js?v=dl1"></script>
 <script src="map-ui.js?v=layers3"></script>
+<script src="../common/site-review-map.js?v=1"></script>
 </body></html>

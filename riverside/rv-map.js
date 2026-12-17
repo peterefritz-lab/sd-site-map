@@ -224,7 +224,7 @@
     layers.pool.addTo(map); layers.top.addTo(map); topMarks.addTo(map);
     restyle(); filterPanel();
     map.on('click', function (e) { if (map.getZoom() >= 16) lookup(e.latlng); else setState('Zoom in to level 16+ and click any parcel to look it up'); });
-    popupDelegates(); deepLink();
+    popupDelegates(); deepLink(); window.addEventListener('hashchange', deepLink);
   }
   function filterPanel() {
     var d = document.createElement('div'); d.id = 'fpanel';
@@ -264,8 +264,33 @@
       L.popup({ maxWidth: 340, autoPan: true, autoPanPaddingTopLeft: [10, 50] }).setLatLng(b).setContent(popupHtml(rec)).openOn(map);
     } catch (e) { console.warn('lookup', e); setState('Parcel lookup failed: ' + (e.message || 'error')); }
   }
+  /* Deep links (2026-12-16): ?site=ID or #site=ID opens that site's popup; ?apn=... / #apn=... now also opens the popup. */
+  function dlParam(name) {
+    var re = new RegExp('[#&?]' + name + '=([^&#]+)', 'i'), m = re.exec(location.hash || '') || re.exec(location.search || '');
+    if (!m) return '';
+    try { return decodeURIComponent(m[1]).trim(); } catch (e) { return m[1].trim(); }
+  }
+  function dlFind(group, pred) {
+    var hit = null;
+    if (group && group.eachLayer) group.eachLayer(function (l) { if (!hit && l.feature && pred(l.feature.properties || {})) hit = l; });
+    return hit;
+  }
+  function dlOpen(layer) {
+    if (!layer) return false;
+    var b = layer.getBounds && layer.getBounds();
+    if (b && b.isValid && b.isValid()) map.fitBounds(b, { maxZoom: 18, padding: [40, 40] });
+    else if (layer.getLatLng) map.setView(layer.getLatLng(), 18);
+    setTimeout(function () { try { if (!map.hasLayer(layer)) layer.addTo(map); layer.openPopup(); } catch (e) { console.warn('deep link popup', e); } }, 350);
+    return true;
+  }
   function deepLink() {
-    var m = /apn=([\d-]+)/.exec(location.hash); if (!m) return; var a = digits(m[1]);
+    var sid = dlParam('site'), ap = dlParam('apn'), a = digits(ap), layer = null;
+    if (!sid && !a) return;
+    if (sid) layer = dlFind(layers.top, function (p) { return String(p.site_id).toUpperCase() === sid.toUpperCase(); });
+    if (!layer && a) layer = dlFind(layers.top, function (p) { return apnList(p.apns).indexOf(a) >= 0; });
+    if (!layer && a) layer = dlFind(layers.pool, function (p) { return apnList(p.apns).indexOf(a) >= 0; });
+    if (dlOpen(layer)) return;
+    if (!a) { setState('Deep link: site ' + sid + ' not found on this map'); return; }
     if (apnIndex[a]) { map.setView(apnIndex[a], 18); return; }
     var t = DATA.sites.features.find(function (f) { return apnList(f.properties.apns).indexOf(a) >= 0; });
     if (t) { map.setView([t.properties.lat, t.properties.lon], 17); return; }
