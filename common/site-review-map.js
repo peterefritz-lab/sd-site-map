@@ -89,7 +89,7 @@
     var avg = vals.length ? (vals.reduce(function (a, b) { return a + b; }, 0) / vals.length).toFixed(1) : '-';
     var screenElig = r.bucket === 'Top 20' ? 'Top 20 list' : (r.bucket || '');
     var call = normCall(r.call);
-    var h = '<div class="srm ' + (call ? call.toLowerCase() : '') + '" data-sid="' + esc(sid) + '"><h4>Site Review &middot; ' + esc(sid) + ((r.rank != null || ro) ? ' &middot; rank ' + esc(ro ? ro.value : r.rank) : ' &middot; not ranked (excluded)') +
+    var h = '<div class="srm ' + (call ? call.toLowerCase() : '') + '" data-sid="' + esc(sid) + '"><h4>Site Review &middot; ' + esc(sid) + ((r.rank != null || ro) ? ' &middot; screen rank ' + esc(ro ? ro.value : r.rank) : ' &middot; not ranked (excluded)') +
       (ro ? ' <span class="o">screen said ' + esc(r.rank == null ? 'excluded' : r.rank) + ' (' + esc(ro.updated_by) + ')</span>' : '') + '</h4>' +
       (multi ? '<div class="mut">This parcel belongs to more than one review site; each is shown.</div>' : '') +
       (r.bucket === 'Excluded' && r.excl_reason ? '<div class="o">Excluded: ' + esc(r.excl_reason) + '</div>' : '') +
@@ -106,7 +106,7 @@
       (eo ? '<span class="o">screen said ' + esc(screenElig) + ' &middot; ' + esc(eo.updated_by) + ' ' + fmtTs(eo.updated_at) + '</span>' : '') +
       '<label>Score <input data-srm="ovr" data-f="score" data-screen="' + esc(r.screen_score == null ? '' : r.screen_score) + '" size="5" value="' + esc(so ? so.value : '') + '" placeholder="' + esc(r.screen_score == null ? '' : r.screen_score) + '"></label>' +
       (so ? '<span class="o">screen said ' + esc(r.screen_score) + ' &middot; ' + esc(so.updated_by) + '</span>' : '<span class="mut">screen: ' + esc(r.screen_score == null ? '-' : r.screen_score) + '</span>') +
-      '<label>Rank <input data-srm="ovr" data-f="rank" data-screen="' + esc(r.rank == null ? '' : r.rank) + '" size="5" value="' + esc(ro ? ro.value : '') + '" placeholder="' + esc(r.rank == null ? 'excl.' : r.rank) + '"></label></div>' +
+      '<label>Screen rank <input data-srm="ovr" data-f="rank" data-screen="' + esc(r.rank == null ? '' : r.rank) + '" size="5" value="' + esc(ro ? ro.value : '') + '" placeholder="' + esc(r.rank == null ? 'excl.' : r.rank) + '"></label></div>' +
       '<div style="margin-top:4px"><label style="display:block">Notes<textarea data-srm="notes" rows="2">' + esc(r.notes || '') + '</textarea></label>' +
       '<label style="display:block">Next step<textarea data-srm="next_step" rows="1">' + esc(r.next_step || '') + '</textarea></label></div>' +
       critHtml(c) +
