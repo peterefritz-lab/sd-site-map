@@ -287,6 +287,8 @@
     var sid = dlParam('site'), ap = dlParam('apn'), a = digits(ap), layer = null;
     if (!sid && !a) return;
     if (sid) layer = dlFind(layers.top, function (p) { return String(p.site_id).toUpperCase() === sid.toUpperCase(); });
+    /* AA-21: an #apn= / ?apn= link opens the parcel's own popup (pool layer) before any site that contains it. */
+    if (!layer && a && !sid) layer = dlFind(layers.pool, function (p) { return apnList(p.apns).indexOf(a) >= 0; });
     if (!layer && a) layer = dlFind(layers.top, function (p) { return apnList(p.apns).indexOf(a) >= 0; });
     if (!layer && a) layer = dlFind(layers.pool, function (p) { return apnList(p.apns).indexOf(a) >= 0; });
     if (dlOpen(layer)) return;

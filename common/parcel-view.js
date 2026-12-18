@@ -1,0 +1,528 @@
+/* Per-parcel view + specific flag reasons + overlay links (all 5 maps). Added 2026-12-18 (AA-21).
+   - Site outlines/polygons only catch clicks on their boundary line, so a click inside a combined/owner site opens that parcel's own popup.
+   - Parcel popups list every parent site (combined, same-owner, vacant core, split chain) with rank and portal link.
+   - #apn= / ?apn= opens the parcel's own popup.
+   - FLAG/FAIL rows name the rule that tripped (screen note) and, for mapped layers, offer a "show this layer" toggle. */
+(function () {
+  'use strict';
+  var path = location.pathname;
+  var MP = /\/sync\//.test(path) ? 'sync' : /\/oc\//.test(path) ? 'oc' : /\/bay\//.test(path) ? 'bay' : /\/cc\//.test(path) ? 'cc' : /\/riverside\//.test(path) ? 'riverside' : '';
+  if (!MP) return;
+  var SD = MP === 'sync';
+  var CFG = window.PORTAL_CONFIG || {};
+  var PORTAL = (CFG.portalUrl || 'https://peterefritz-lab.github.io/partnership-portal/').replace(/#.*$/, '');
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function digits(s) { return String(s || '').replace(/\D/g, ''); }
+  function apnList(t) { return String(t || '').split(/[,;]/).map(digits).filter(function (a) { return a.length >= 7 && a.length <= 12; }); }
+  var css = '.pv-box{margin-top:6px;border-top:1px solid #e5e7eb;padding-top:5px;font-size:12px;line-height:1.45}' +
+    '.pv-box .pv-h{font-weight:700}.pv-box button.pv-link{border:0;background:none;color:#1d4ed8;cursor:pointer;padding:0;font:inherit;text-decoration:underline}' +
+    '.pv-why{font-weight:normal;color:#374151;font-size:11.5px;margin-top:2px}.pv-why .pv-src{color:#6b7280}' +
+    '.pv-show{border:1px solid #94a3b8;background:#fff;border-radius:4px;font-size:11px;padding:0 5px;cursor:pointer;margin-left:4px}' +
+    '.pv-show.on{background:#dbeafe;border-color:#2563eb}.pv-tag{display:inline-block;background:#f1f5f9;border-radius:4px;padding:0 5px;font-size:11px;color:#334155;margin-left:4px}';
+  var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  /* ---------- overlays registry ---------- */
+  var OV = {};           // id -> {name, layer, color}
+  var ovCtl = null;
+  function addOverlay(id, name, gj, color, fillOpacity) {
+    if (!window.L || !gj) return null;
+    var lyr = L.geoJSON(gj, { interactive: false, style: { color: color, weight: 1, fillColor: color, fillOpacity: fillOpacity == null ? 0.3 : fillOpacity } });
+    OV[id] = { name: name, layer: lyr, color: color };
+    return lyr;
+  }
+  function toggleOverlay(id, on) {
+    var o = OV[id]; if (!o || !window.__pvMap) return false;
+    var m = window.__pvMap;
+    if (on == null) on = !m.hasLayer(o.layer);
+    if (on) o.layer.addTo(m); else m.removeLayer(o.layer);
+    syncOvChecks();
+    return on;
+  }
+  function syncOvChecks() {
+    document.querySelectorAll('input[data-pv-ov]').forEach(function (c) { var o = OV[c.getAttribute('data-pv-ov')]; c.checked = !!(o && window.__pvMap && window.__pvMap.hasLayer(o.layer)); });
+  }
+  function fetchJSON(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+
+  /* criterion -> overlay ids (SD names match OVERLAYS entries already in the page) */
+  var SD_CRIT = ['zoning', 'min_density', 'sb79', 'mobilehome', 'urban_infill', 'lot_size', 'he_lower', 'existing_housing', 'farmland', 'wetlands', 'fire', 'hazardous', 'fault', 'flood_sfha', 'floodway', 'nccp', 'habitat', 'easement', 'historic', 'water', 'sewer', 'coastal', 'remnant', 'site_check', 'manual_history', 'airport'];
+  var SD_LAYER_FOR = {
+    wetlands: ['nwi'], habitat: ['crithab'],
+    nccp: ['mhpa', 'mscp', 'conserved', 'mhcp', 'cbhmp', 'pama'],
+    fire: ['sra', 'lra', 'vhfsz'], fault: ['ap'], flood_sfha: ['sfha'], floodway: ['floodway'], farmland: ['fmmp'],
+    easement: ['cced'], coastal: ['coastal'], sb79: ['sb79'], he_lower: ['hcd'], airport: ['airport'], urban_infill: ['urban']
+  };
+  var SD_EXISTING = { sra: 'CAL FIRE SRA High/Very High', lra: 'CAL FIRE LRA Very High (2025)', vhfsz: 'city VHFHSZ layer', ap: 'Alquist-Priolo fault zones', sfha: 'FEMA 100-yr SFHA', floodway: 'FEMA regulatory floodway', fmmp: 'FMMP prime/statewide farmland', mhpa: 'City MHPA (MSCP preserve)', mscp: 'County MSCP hardline/conserved', conserved: 'SANDAG conserved lands', cced: 'CCED conservation easements', coastal: 'Coastal Zone', sb79: 'SB 79', hcd: 'HCD sites inventory', urban: '2020 Census urban area', nwi: 'NWI wetlands' };
+  var SD_NEW = [
+    ['nwi2', 'NWI wetlands, rebuilt (every parcel with a wetland flag, incl. small wetlands)', 'sd_nwi.json', '#41ae76'],
+    ['crithab', 'USFWS critical habitat (habitat criterion)', 'sd_crithab.json', '#a16207'],
+    ['mhcp', 'MHCP Focused Planning Areas (Oceanside, Encinitas, Escondido, San Marcos, Vista, Solana Beach)', 'sd_mhcp.json', '#65a30d'],
+    ['cbhmp', 'Carlsbad Habitat Management Plan preserve system', 'sd_cbhmp.json', '#4d7c0f'],
+    ['pama', 'County MSCP PAMA / amendment areas', 'sd_pama.json', '#166534']
+  ];
+  var LAYER_NAME = { nwi: 'USFWS NWI wetlands', crithab: 'USFWS designated critical habitat', mhcp: 'MHCP Focused Planning Areas', cbhmp: 'Carlsbad HMP preserve', pama: 'County MSCP PAMA/amendment areas', mhpa: 'City of San Diego MHPA', mscp: 'County MSCP', conserved: 'SANDAG conserved lands' };
+
+  /* ---------- ranks (portal Site Review board) ---------- */
+  var RANKS = null, rankWait = null;
+  function loadRanks() {
+    if (RANKS) return Promise.resolve(RANKS);
+    if (rankWait) return rankWait;
+    var sb = window.__sbClient || (window.supabase && CFG.supabaseUrl ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }) : null);
+    if (!sb) return Promise.resolve({});
+    rankWait = (async function () {
+      var out = {}, i = 0;
+      try {
+        var cnt = await sb.from('site_review_board').select('site_id', { count: 'exact', head: true });
+        var total = (cnt && cnt.count) || 0;
+        var reqs = [];
+        if (total > 0) { for (i = 0; i < total; i += 1000) reqs.push(sb.from('site_review_board').select('site_id,rank,bucket').order('site_id').range(i, i + 999)); }
+        else { for (i = 0; i < 40000; i += 1000) reqs.push(sb.from('site_review_board').select('site_id,rank,bucket').order('site_id').range(i, i + 999)); }
+        var rs = await Promise.all(reqs);
+        rs.forEach(function (q) { if (q.error) throw q.error; (q.data || []).forEach(function (r) { out[String(r.site_id)] = r; }); });
+      } catch (e) { console.warn('ranks', e); }
+      RANKS = out; return out;
+    })();
+    return rankWait;
+  }
+  function rankText(sid, fallback) {
+    var r = RANKS && RANKS[sid];
+    if (r) { if (r.rank != null) return 'rank ' + r.rank; if (r.bucket === 'Excluded') return 'excluded, not ranked'; }
+    if (fallback != null && fallback !== '') return 'rank ' + fallback;
+    return RANKS ? 'not ranked' : 'rank loading';
+  }
+  function portalHref(sid) { return PORTAL + '#/sites/' + encodeURIComponent(sid); }
+
+  /* ---------- county reasons dataset ---------- */
+  var REAS = null, reasWait = null;
+  function loadReasons() {
+    if (SD) return Promise.resolve(null);
+    if (REAS) return Promise.resolve(REAS);
+    if (reasWait) return reasWait;
+    var sb = window.__sbClient || (window.supabase && CFG.supabaseUrl ? (window.__pvSb = window.__pvSb || window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } })) : null);
+    if (!sb) return Promise.resolve(null);
+    reasWait = (async function () {
+      try {
+        var parts = [], i = 0;
+        for (;;) {
+          var q = await sb.from('map_data').select('part,data').eq('dataset', MP.replace('riverside', 'rv') + '_reasons').order('part').range(i, i + 4);
+          if (q.error) throw q.error;
+          parts = parts.concat(q.data || []);
+          if (!q.data || q.data.length < 5) break;
+          i += 5;
+        }
+        if (!parts.length) return null;
+        var b64 = parts.map(function (p) { return p.data; }).join('');
+        var bin = atob(b64), u = new Uint8Array(bin.length);
+        for (var k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k);
+        var t = await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+        REAS = JSON.parse(t);
+      } catch (e) { console.warn('reasons', e); REAS = null; }
+      return REAS;
+    })();
+    return reasWait;
+  }
+  function countyReason(apn, idx) {
+    if (!REAS) return '';
+    if (!REAS._dig) { REAS._dig = {}; Object.keys(REAS.r).forEach(function (k) { var d = digits(k) || k; if (!REAS._dig[d]) REAS._dig[d] = REAS.r[k]; }); }
+    var e = REAS.r[apn] || REAS._dig[digits(apn) || apn] || REAS._dig[apn]; if (!e) return '';
+    var v = e[String(idx)]; return v == null ? '' : REAS.d[v];
+  }
+
+  /* ======================= SAN DIEGO ======================= */
+  var sdParcelByApn = null, sdSiteById = null, sdMembers = null;
+  function sdIndex() {
+    if (sdParcelByApn) return;
+    sdParcelByApn = {}; sdSiteById = {}; sdMembers = {};
+    if (typeof byApn !== 'undefined') Object.keys(byApn).forEach(function (a) { sdParcelByApn[a] = byApn[a]; });
+    SITES.forEach(function (t, i) { sdSiteById[String(t[0])] = i; sdMembers[i] = []; });
+    _allL.forEach(function (l) {
+      var p = l.feature.properties;
+      ['cs', 'os', 'vs'].forEach(function (k) { if (p[k] != null && p[k] >= 0 && sdMembers[p[k]]) sdMembers[p[k]].push(p); });
+    });
+  }
+  function noteOf(p, i) {
+    var o = p.o; if (!o || typeof o !== 'object') return '';
+    var v = o[String(i)]; if (v == null) return '';
+    return (typeof NOTES !== 'undefined' && NOTES[v] != null) ? String(NOTES[v]) : '';
+  }
+  function sdParents(p) {
+    var out = [];
+    [['cs', 'Combined site'], ['os', 'Same-owner site'], ['vs', 'Vacant-core site']].forEach(function (k) {
+      var i = p[k[0]];
+      if (i != null && i >= 0 && SITES[i]) out.push({ id: String(SITES[i][0]), label: k[1], drawn: true });
+    });
+    if (p.rc && !out.some(function (x) { return x.id === String(p.rc); })) out.push({ id: String(p.rc), label: 'Split chain / parent site', drawn: sdSiteById[String(p.rc)] != null });
+    return out;
+  }
+  function parentsHtml(list, parcelApn) {
+    if (!list.length) return '<div class="pv-box"><span class="pv-h">Parent sites:</span> none. This is a single parcel, not part of a combined or same-owner site on this map.</div>';
+    return '<div class="pv-box"><div class="pv-h">Parent sites this parcel belongs to</div>' + list.map(function (x) {
+      var open = x.drawn ? '<button type="button" class="pv-link" data-pv-site="' + esc(x.id) + '">open site popup</button> · ' : '<span class="pv-tag">not drawn on this map</span> ';
+      return '<div>' + esc(x.label) + ' <b>' + esc(x.id) + '</b> <span class="pv-rank" data-pv-rank="' + esc(x.id) + '">(' + esc(rankText(x.id)) + ')</span> · ' + open + '<a href="' + esc(portalHref(x.id)) + '" target="_blank" rel="noopener">Open in portal &#8599;</a></div>';
+    }).join('') + '</div>';
+  }
+  function layerButtons(ids) {
+    return ids.filter(function (id) { return OV[id]; }).map(function (id) {
+      var on = window.__pvMap && window.__pvMap.hasLayer(OV[id].layer);
+      return '<button type="button" class="pv-show' + (on ? ' on' : '') + '" data-pv-toggle="' + esc(id) + '">' + (on ? 'hide' : 'show') + ' ' + esc(OV[id].short || OV[id].name) + '</button>';
+    }).join('');
+  }
+  function sdLayersFor(critKey, note) {
+    var ids = (SD_LAYER_FOR[critKey] || []).slice();
+    if (critKey === 'wetlands') ids = OV.nwi2 ? ['nwi2'] : ['nwi'];
+    if (critKey === 'nccp') {
+      var n = String(note || '');
+      var pick = [];
+      if (/MHCP/.test(n)) pick.push('mhcp');
+      if (/Carlsbad HMP/.test(n)) pick.push('cbhmp');
+      if (/PAMA|amendment/.test(n)) pick.push('pama');
+      if (/MHPA/.test(n)) pick.push('mhpa');
+      if (/County MSCP/.test(n) && !/PAMA/.test(n)) pick.push('mscp');
+      if (/conserved/.test(n)) pick.push('conserved');
+      if (pick.length) ids = pick;
+    }
+    if (critKey === 'fire') {
+      var f = String(note || ''); var fp = [];
+      if (/SRA/.test(f)) fp.push('sra');
+      if (/LRA/.test(f)) fp.push('lra');
+      if (/City VH|city|local/i.test(f)) fp.push('vhfsz');
+      if (fp.length) ids = fp;
+    }
+    return ids;
+  }
+  function whyHtml(critKey, st, note, ids, label) {
+    var word = st === 'X' ? 'FAIL' : 'FLAG';
+    var txt = note ? esc(note) : '';
+    return '<div class="pv-why">' + (label ? '<b>' + esc(label) + ':</b> ' : '') + (txt || ('Reason detail not recorded for this ' + word.toLowerCase() + '.')) + (ids && ids.length ? ' ' + layerButtons(ids) : '') + '</div>';
+  }
+  /* SD parcel popup: add header, parents; annotate criteria rows */
+  function sdDecorateParcel(el, l) {
+    var p = l.feature.properties, apn = String(p.a);
+    var pop = el.querySelector('.pop'); if (!pop || pop.querySelector('.pv-parcel')) return;
+    var banner = document.createElement('div'); banner.className = 'pv-box pv-parcel';
+    var par = sdParents(p);
+    banner.innerHTML = '<div><b>Parcel ' + esc(apn) + '</b> <span class="pv-tag">individual parcel' + (par.length ? ', part of ' + par.map(function (x) { return esc(x.id); }).join(', ') : '') + '</span></div>' +
+      '<div>Status: <b>' + esc(SNAME[p.s] || '') + '</b> · Zone <b>' + esc(p.z || '') + '</b> · ' + (+p.ac).toFixed(2) + ' ac</div>' +
+      (window.OwnerInfo ? OwnerInfo.slotHtml('sd', [apn]) : '') + parentsHtml(par, apn);
+    pop.insertBefore(banner, pop.firstChild);
+    // criteria rows in the AB 1751 summary
+    var rows = pop.querySelectorAll('.crit');
+    rows.forEach(function (r, i) {
+      var s = p.c[i]; if (s !== 'F' && s !== 'X') return;
+      var key = SD_CRIT[i]; var note = noteOf(p, i);
+      var span = r.querySelector('span:last-child') || r;
+      span.insertAdjacentHTML('beforeend', whyHtml(key, s, note, sdLayersFor(key, note)));
+    });
+    fillRanks(banner);
+  }
+  function sdDecorateSite(el, l) {
+    var i = l._si, t = SITES[i], sx = (PARCELS.sx && PARCELS.sx[i]) || null;
+    var pop = el.querySelector('.pop'); if (!pop || pop.querySelector('.pv-site')) return;
+    sdIndex();
+    var ms = sdMembers[i] || [];
+    var box = document.createElement('div'); box.className = 'pv-box pv-site';
+    var kind = t[1] === 'C' ? 'Combined site' : t[1] === 'O' ? 'Same-owner site' : 'Vacant-core site';
+    var extra = '';
+    if (t[1] !== 'C' && t[16] && sdSiteById[String(t[16])] != null) extra = '<div>Inside combined site <b>' + esc(t[16]) + '</b> <span class="pv-rank" data-pv-rank="' + esc(t[16]) + '">(' + esc(rankText(String(t[16]))) + ')</span> · <button type="button" class="pv-link" data-pv-site="' + esc(String(t[16])) + '">open site popup</button> · <a href="' + esc(portalHref(String(t[16]))) + '" target="_blank" rel="noopener">Open in portal &#8599;</a></div>';
+    box.innerHTML = '<div><b>' + esc(kind) + ' ' + esc(t[0]) + '</b> <span class="pv-rank" data-pv-rank="' + esc(t[0]) + '">(' + esc(rankText(String(t[0]))) + ')</span> · <a href="' + esc(portalHref(String(t[0]))) + '" target="_blank" rel="noopener">Open in portal &#8599;</a></div>' + extra +
+      '<div class="pv-h" style="margin-top:3px">Parcels in this site (click a parcel on the map to open its own popup)</div><div>' + ms.map(function (p) {
+        var col = SCOL[p.s] || '#999';
+        return '<button type="button" class="pv-link" data-pv-apn="' + esc(p.a) + '" title="' + esc(SNAME[p.s] || '') + '"><span style="display:inline-block;width:9px;height:9px;background:' + col + ';border:1px solid #555;margin-right:2px"></span>' + esc(p.a) + '</button>';
+      }).join(' · ') + '</div>';
+    pop.insertBefore(box, pop.firstChild);
+    var rows = pop.querySelectorAll('.crit');
+    var code = sx ? sx.c : '';
+    rows.forEach(function (r, ci) {
+      var s = code[ci]; if (s !== 'F' && s !== 'X') return;
+      var key = SD_CRIT[ci];
+      var groups = {};
+      ms.forEach(function (p) {
+        var ps = p.c[ci]; if (ps !== 'F' && ps !== 'X') return;
+        var n = noteOf(p, ci) || '(reason detail not recorded)';
+        (groups[n] = groups[n] || []).push(String(p.a));
+      });
+      var span = r.querySelector('span:last-child') || r;
+      var keys = Object.keys(groups);
+      if (!keys.length) return;
+      var html = keys.map(function (n) {
+        var ids = sdLayersFor(key, n);
+        var who = groups[n].length === ms.length ? 'all ' + ms.length + ' parcels' : groups[n].length + ' of ' + ms.length + ' parcels (' + groups[n].join(', ') + ')';
+        return '<div class="pv-why"><b>Why, ' + esc(who) + ':</b> ' + esc(n) + (ids.length ? ' ' + layerButtons(ids) : '') + '</div>';
+      }).join('');
+      span.insertAdjacentHTML('beforeend', html);
+    });
+    fillRanks(box);
+  }
+  function fillRanks(root) {
+    loadRanks().then(function () {
+      root.querySelectorAll('[data-pv-rank]').forEach(function (s) { s.textContent = '(' + rankText(s.getAttribute('data-pv-rank')) + ')'; });
+    });
+  }
+  window.__pvOpenParcel = function (apn) {
+    apn = digits(apn);
+    if (SD) {
+      sdIndex();
+      var l = sdParcelByApn[apn];
+      if (!l) return false;
+      var g = groups[l.feature.properties.s];
+      if (g && !map.hasLayer(g)) map.addLayer(g);
+      map.fitBounds(l.getBounds(), { maxZoom: 18, padding: [40, 40] });
+      setTimeout(function () { try { l.openPopup(); } catch (e) { console.warn(e); } }, 300);
+      return true;
+    }
+    return countyOpenParcel(apn);
+  };
+  window.__pvOpenSite = function (sid) {
+    if (SD) { if (window.__rev) window.__rev.zoomToKey(String(sid), true); return; }
+    countyOpenSite(sid);
+  };
+
+  /* ======================= COUNTY MAPS ======================= */
+  var cPool = null, cSites = null, cParents = null;
+  function cmap() { var o = window.__oc || window.__bay || window.__cc || window.__rv; return o; }
+  function countyIndex() {
+    var o = cmap(); if (!o || !o.map || !o.data) return false;
+    if (cPool) return true;
+    cPool = {}; cSites = {}; cParents = {};
+    var visit = function (g) {
+      if (!g || !g.eachLayer) return;
+      g.eachLayer(function (l) {
+        if (l.eachLayer && !l.feature) { visit(l); return; }
+        var f = l.feature; if (!f || !f.properties) return;
+        var p = f.properties;
+        if (p.site_id != null) { if (!cSites[String(p.site_id)]) { cSites[String(p.site_id)] = l; l._pvSite = true; } }
+        else if (p.apns != null && p.overall_status != null) { apnList(p.apns).forEach(function (a) { if (!cPool[a]) cPool[a] = l; }); l._pvPool = true; }
+      });
+    };
+    visit(o.map);
+    (o.data.sites.features || []).forEach(function (f) {
+      var p = f.properties;
+      apnList(p.apns).forEach(function (a) { (cParents[a] = cParents[a] || []).push(p); });
+    });
+    return true;
+  }
+  function strokeOnly(l) {
+    if (!l || l._pvStroke || !window.L) return;
+    l._pvStroke = true;
+    l._containsPoint = function (pt) { return L.Polyline.prototype._containsPoint.call(this, pt, true); };
+  }
+  function countyOpenParcel(apn) {
+    if (!countyIndex()) return false;
+    var l = cPool[apn]; if (!l) return false;
+    var o = cmap();
+    if (!o.map.hasLayer(l)) { try { l.addTo(o.map); } catch (e) { } }
+    var b = l.getBounds();
+    o.map.fitBounds(b, { maxZoom: 18, padding: [40, 40] });
+    setTimeout(function () { try { l.openPopup(); } catch (e) { console.warn(e); } }, 350);
+    return true;
+  }
+  function countyOpenSite(sid) {
+    if (!countyIndex()) return;
+    var l = cSites[sid]; if (!l) return;
+    cmap().map.fitBounds(l.getBounds(), { maxZoom: 18, padding: [40, 40] });
+    setTimeout(function () { try { l.openPopup(); } catch (e) { } }, 350);
+  }
+  var COUNTY_LAYER_FOR = { wetlands: ['nwi'], habitat: MP === 'riverside' ? ['crithab', 'mshcpsv'] : ['crithab'], nccp: ['nccp'], fire: ['fire'], flood_sfha: ['sfha'], floodway: ['floodway'], fault: ['fault'], airport: ['airport'] };
+  function countyDecorate(el, l) {
+    var p = l.feature.properties;
+    var pp = el.querySelector('.pp'); if (!pp) return;
+    countyIndex();
+    var crit = (cmap().data && cmap().data.crit) || [];
+    if (l._pvPool && !pp.querySelector('.pv-parcel')) {
+      var apns = apnList(p.apns);
+      var parents = [];
+      apns.forEach(function (a) { (cParents[a] || []).forEach(function (s) { if (!parents.some(function (x) { return x.id === String(s.site_id); })) parents.push({ id: String(s.site_id), label: s.role === 'excl' ? 'Site (excluded at check)' : 'Listed site', drawn: !!cSites[String(s.site_id)], rank: s.rank }); }); });
+      var banner = document.createElement('div'); banner.className = 'pv-box pv-parcel';
+      banner.innerHTML = '<div><b>Parcel ' + esc(p.apns) + '</b> <span class="pv-tag">individual parcel' + (parents.length ? ', part of ' + parents.map(function (x) { return esc(x.id); }).join(', ') : '') + '</span></div>' +
+        (parents.length ? '<div class="pv-box" style="border-top:0"><div class="pv-h">Parent sites this parcel belongs to</div>' + parents.map(function (x) {
+          return '<div>' + esc(x.label) + ' <b>' + esc(x.id) + '</b> (' + esc(x.rank != null && x.rank !== '' ? 'rank ' + x.rank : rankText(x.id)) + ') · ' + (x.drawn ? '<button type="button" class="pv-link" data-pv-site="' + esc(x.id) + '">open site popup</button> · ' : '') + '<a href="' + esc(portalHref(x.id)) + '" target="_blank" rel="noopener">Open in portal &#8599;</a></div>';
+        }).join('') + '</div>' : '<div class="pv-box" style="border-top:0"><span class="pv-h">Parent sites:</span> none on this map (single parcel).</div>');
+      pp.insertBefore(banner, pp.firstChild);
+    }
+    if (l._pvSite && !pp.querySelector('.pv-site')) {
+      var mem = apnList(p.apns);
+      if (mem.length > 1 || true) {
+        var box = document.createElement('div'); box.className = 'pv-box pv-site';
+        box.innerHTML = '<div class="pv-h">Parcels in this site (click a parcel on the map to open its own popup)</div><div>' + mem.map(function (a) {
+          var pl = cPool[a]; var col = pl ? (pl.feature.properties.overall_status === 'Eligible' ? '#1a9850' : '#fdae61') : '#999';
+          return pl ? '<button type="button" class="pv-link" data-pv-apn="' + esc(a) + '"><span style="display:inline-block;width:9px;height:9px;background:' + col + ';border:1px solid #555;margin-right:2px"></span>' + esc(a) + '</button>' : esc(a);
+        }).join(' · ') + '</div>';
+        pp.insertBefore(box, pp.firstChild);
+      }
+    }
+    // reasons under flagged checks
+    var apply = function () {
+      var tbl = pp.querySelector('.abck table'); if (!tbl || tbl.getAttribute('data-pv') === '1') return;
+      tbl.setAttribute('data-pv', '1');
+      var trs = Array.prototype.filter.call(tbl.querySelectorAll('tr'), function (tr) { return tr.querySelector('td.s'); });
+      var code = p.c || '';
+      var memberApns = apnList(p.apns);
+      trs.forEach(function (tr, i) {
+        var s = code.charAt(i); if (s !== 'F' && s !== 'X') return;
+        var key = crit[i] ? crit[i][0] : '';
+        var notes = [], groups = {};
+        memberApns.forEach(function (a) { var n = countyReason(a, i); if (n) (groups[n] = groups[n] || []).push(a); });
+        var ids = (COUNTY_LAYER_FOR[key] || []).filter(function (id) { return OV[id]; });
+        var html = '';
+        Object.keys(groups).forEach(function (n) {
+          var who = l._pvSite && memberApns.length > 1 ? ' <span class="pv-src">(' + (groups[n].length === memberApns.length ? 'all parcels' : groups[n].join(', ')) + ')</span>' : '';
+          html += '<div class="pv-why"><b>Why:</b> ' + esc(n) + who + (ids.length ? ' ' + layerButtons(ids) : '') + '</div>';
+        });
+        if (!html && ids.length) html = '<div class="pv-why">' + layerButtons(ids) + '</div>';
+        if (html) { var nr = document.createElement('tr'); nr.innerHTML = '<td colspan="2">' + html + '</td>'; tr.parentNode.insertBefore(nr, tr.nextSibling); }
+      });
+    };
+    if (!SD) loadReasons().then(apply);
+  }
+
+  /* ======================= setup ======================= */
+  function dlParam(name) {
+    var re = new RegExp('[#&?]' + name + '=([^&#]+)', 'i'), m = re.exec(location.hash || '') || re.exec(location.search || '');
+    if (!m) return '';
+    try { return decodeURIComponent(m[1]).trim(); } catch (e) { return m[1].trim(); }
+  }
+  function handleApnLink() {
+    if (dlParam('site')) return;
+    var a = digits(dlParam('apn')); if (!a) return;
+    setTimeout(function () { window.__pvOpenParcel(a); }, 900);
+  }
+  function legendNote(map) {
+    if (SD) {
+      var note = document.querySelector('.mu-note');
+      if (note && !document.querySelector('.pv-legend')) {
+        var d = document.createElement('div'); d.className = 'pv-legend'; d.style.cssText = 'font-size:12px;margin-top:4px';
+        d.innerHTML = '<b>Parcels and sites:</b> every screened parcel is drawn on its own, with its own status color and dashed outline, including parcels inside a combined site (gray dotted outline) or a same-owner / vacant-core site (blue or green dashed outline; off by default). Click any parcel to open that parcel\'s popup; click a site\'s outline line to open the site popup. Parcels with a thin gray outline and no fill are "Other parcels (not screened in)".<br><b>Map overlays are off by default.</b> Turn them on under "Map overlays", or use the "show ..." button next to a flag in a popup.';
+        note.parentNode.insertBefore(d, note.nextSibling);
+      }
+    } else {
+      var n = document.querySelector('#fpanel .note');
+      if (n && !document.querySelector('.pv-legend')) {
+        var d2 = document.createElement('div'); d2.className = 'pv-legend note';
+        d2.innerHTML = '<b>Parcels and sites:</b> each parcel is drawn with its own status color. Site outlines sit on top but only the outline line opens the site popup; clicking inside opens the parcel underneath. <b>Map overlays (airport, wetlands, habitat, flood, fire) are off by default.</b>';
+        n.parentNode.insertBefore(d2, n.nextSibling);
+      }
+    }
+  }
+  function overlayPanel(map) {
+    if (SD || ovCtl) return;
+    var fp = document.querySelector('#fpanel #fp-body'); if (!fp) return;
+    var d = document.createElement('div'); d.className = 'pv-ovl'; d.style.cssText = 'border-top:1px solid #e5e7eb;margin-top:4px;padding-top:4px';
+    d.innerHTML = '<div style="font-weight:600">Map overlays (off by default)</div>' + Object.keys(OV).map(function (id) {
+      return '<label><input type="checkbox" data-pv-ov="' + id + '"><span class="sw" style="background:' + OV[id].color + ';opacity:.6"></span>' + esc(OV[id].name) + '</label>';
+    }).join('');
+    fp.appendChild(d);
+    d.addEventListener('change', function (ev) { var id = ev.target.getAttribute('data-pv-ov'); if (id) toggleOverlay(id, ev.target.checked); });
+  }
+  function registerExistingSD() {
+    // find existing overlay layers by matching the Layers control labels is not exposed; match by style color instead
+    map.eachLayer(function (l) {
+      if (!(l instanceof L.GeoJSON) || l._pvPool) return;
+      var c = l.options && l.options.style && typeof l.options.style === 'object' ? l.options.style.color : null;
+      if (!c || l.options.interactive !== false) return;
+      Object.keys(SD_EXISTING).forEach(function (id) {
+        if (OV[id]) return;
+        var want = SD_EXISTING[id];
+        // identify by color uniqueness where possible
+        var colors = { sra: '#b30000', lra: '#ff0000', ap: '#7a0177', sfha: '#2b8cbe', floodway: '#08306b', fmmp: '#bf812d', mhpa: '#006d2c', mscp: '#00441b', conserved: '#74c476', cced: '#238b45', coastal: '#6baed6', hcd: '#e7298a', urban: '#636363', nwi: '#41ae76' };
+        if (colors[id] && c === colors[id]) OV[id] = { name: want, short: want, layer: l };
+      });
+    });
+    // city VHFHSZ layers share color #ff7f00: group them
+    var vh = [];
+    map.eachLayer(function (l) { if (l instanceof L.GeoJSON && l.options.interactive === false && l.options.style && l.options.style.color === '#ff7f00') vh.push(l); });
+    if (vh.length) OV.vhfsz = { name: 'City VHFHSZ layers', short: 'city VHFHSZ layers', layer: L.layerGroup(vh) };
+  }
+  var sdOvLoaded = false;
+  function loadSdNewOverlays() {
+    if (sdOvLoaded) return; sdOvLoaded = true;
+    var ctl = window.__pvCtl;
+    Promise.all(SD_NEW.map(function (o) { return fetchJSON('../common/overlays/' + o[2] + '?v=1').then(function (gj) { return [o, gj]; }, function (e) { console.warn('overlay', o[2], e); return null; }); })).then(function (res) {
+      res.forEach(function (r) {
+        if (!r) return;
+        var o = r[0];
+        var lyr = addOverlay(o[0], o[1], r[1], o[3], 0.3);
+        if (ctl && lyr) ctl.addOverlay(lyr, '<span class="sw" style="background:' + o[3] + ';opacity:.6"></span>' + esc(o[1]));
+      });
+      // old display NWI stays available; relabel happens in legend text
+      document.querySelectorAll('.pv-why .pv-pending').forEach(function (x) { });
+    });
+  }
+
+  function setup(map) {
+    if (map.__pvSetup) return; map.__pvSetup = true;
+    window.__pvMap = map;
+    if (SD) {
+      if (typeof siteL !== 'undefined') siteL.forEach(strokeOnly);
+      sdIndex();
+      window.__pvCtl = (typeof ctl !== 'undefined') ? ctl : null;
+      registerExistingSD();
+      loadSdNewOverlays();
+    } else {
+      countyIndex();
+      Object.keys(cSites).forEach(function (k) { strokeOnly(cSites[k]); });
+      loadCountyOverlays(map);
+    }
+    function decoratePopup(e) {
+      var src = e.popup && e.popup._source; var el = e.popup && e.popup.getElement();
+      if (!src || !el) return;
+      setTimeout(function () {
+        try {
+          if (SD) {
+            if (src._si != null) sdDecorateSite(el, src);
+            else if (src.feature && src.feature.properties && src.feature.properties.c && !src._free) sdDecorateParcel(el, src);
+          } else if (src.feature && src.feature.properties) countyDecorate(el, src);
+        } catch (x) { window.__pvErr = String(x && x.stack || x); console.warn('parcel view', x); }
+      }, 0);
+    }
+    map.on('popupopen', decoratePopup);
+    /* a popup opened by a deep link before this script was ready still gets decorated */
+    var decorateOpen = function () { if (map._popup && (!map._popup.isOpen || map._popup.isOpen())) decoratePopup({ popup: map._popup }); };
+    decorateOpen(); setTimeout(decorateOpen, 1500); setTimeout(decorateOpen, 3500);
+    /* review box injection calls popup.update(), which rebuilds the content and drops our banner; re-decorate whenever that happens */
+    if (typeof MutationObserver !== 'undefined') {
+      var pvT = null;
+      new MutationObserver(function () {
+        if (pvT) return;
+        pvT = setTimeout(function () {
+          pvT = null;
+          var pop = map._popup; if (!pop || !pop.getElement) return;
+          var el = pop.getElement(); if (!el || !document.body.contains(el)) return;
+          if (el.querySelector('.pv-parcel') || el.querySelector('.pv-site')) return;
+          decorateOpen();
+        }, 60);
+      }).observe(map.getContainer(), { childList: true, subtree: true });
+    }
+    map.on('overlayadd overlayremove', syncOvChecks);
+    setTimeout(function () { legendNote(map); }, 1500);
+    loadRanks();
+    handleApnLink();
+    window.addEventListener('hashchange', handleApnLink);
+  }
+  function loadCountyOverlays(map) {
+    var pre = MP.replace('riverside', 'rv');
+    var defs = [['nwi', 'NWI wetlands', pre + '_nwi.json', '#41ae76'], ['crithab', 'USFWS critical habitat', pre + '_crithab.json', '#a16207'], ['nccp', 'NCCP / HCP conservation areas', pre + '_nccp.json', '#65a30d'], ['sfha', 'FEMA 100-yr flood zone (SFHA)', pre + '_sfha.json', '#2b8cbe'], ['fire', pre === 'cc' ? 'Fire zones: CAL FIRE high / very high + MOFD local WUI-FA' : 'Fire hazard zones (CAL FIRE + local city/county zones)', pre + '_fire.json', '#b30000'], ['floodway', 'FEMA regulatory floodway', pre + '_floodway.json', '#08306b']];
+    if (pre === 'cc' || pre === 'rv') defs.push(['fault', 'Alquist-Priolo fault zones', pre + '_fault.json', '#7a0177']);
+    if (pre === 'rv') defs.push(['mshcpsv', 'MSHCP survey-area parcels (RCA parcel info; habitat flag)', 'rv_mshcp_survey.json', '#b45309']);
+    defs.push(['airport', 'Airport land use compatibility zones', '../airports/' + pre + '.json', '#7c3aed']);
+    Promise.all(defs.map(function (o) { return fetchJSON((o[2].indexOf('../') === 0 ? '../common/' + o[2].slice(3) : '../common/overlays/' + o[2]) + '?v=1').then(function (gj) { return [o, gj]; }, function () { return null; }); })).then(function (res) {
+      res.forEach(function (r) { if (!r) return; var o = r[0]; addOverlay(o[0], o[1], r[1], o[3], 0.3); if (OV[o[0]]) OV[o[0]].short = o[1]; });
+      overlayPanel(map);
+    });
+  }
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest && ev.target.closest('[data-pv-toggle],[data-pv-site],[data-pv-apn]'); if (!t) return;
+    ev.preventDefault(); ev.stopPropagation();
+    if (t.hasAttribute('data-pv-toggle')) { var on = toggleOverlay(t.getAttribute('data-pv-toggle')); t.classList.toggle('on', on); var id = t.getAttribute('data-pv-toggle'); t.textContent = (on ? 'hide ' : 'show ') + (OV[id].short || OV[id].name); }
+    else if (t.hasAttribute('data-pv-site')) window.__pvOpenSite(t.getAttribute('data-pv-site'));
+    else if (t.hasAttribute('data-pv-apn')) window.__pvOpenParcel(t.getAttribute('data-pv-apn'));
+  }, true);
+
+  var tries = 0;
+  (function wait() {
+    tries++;
+    var m = null;
+    try { if (SD && typeof map !== 'undefined' && map && typeof siteL !== 'undefined' && typeof _allL !== 'undefined' && typeof SITES !== 'undefined') m = map; } catch (e) { }
+    if (!SD) { var o = cmap(); if (o && o.map && o.data) m = o.map; }
+    if (m) { try { setup(m); } catch (e) { console.warn('parcel view setup', e); } return; }
+    if (tries < 600) setTimeout(wait, 300);
+  })();
+})();

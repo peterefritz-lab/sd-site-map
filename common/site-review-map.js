@@ -278,6 +278,7 @@
         if (me && passLoaded && !m.hasLayer(m._passGroup)) m._passGroup.addTo(m);
         if (!me || !passLoaded) { m._passGroup.clearLayers(); m._passSig = null; if (m.hasLayer(m._passGroup)) m.removeLayer(m._passGroup); return; }
         var hits = [], seen = [];
+        var callOf = [];
         if (any) m.eachLayer(function (top) {
           eachLeaf(top, function (l) {
             if (!isPoly(l) || l._passOutline || seen.indexOf(l) >= 0) return;
@@ -287,23 +288,88 @@
             if (!hit && l._si != null && typeof SITES !== 'undefined' && SITES[l._si] && ps.ids[String(SITES[l._si][0])]) hit = ps.ids[String(SITES[l._si][0])];
             if (l._si == null) { var aa = layerApns(l); for (var k = 0; k < aa.length; k++) { var c = ps.apns[aa[k]]; if (c && (!hit || CALL_RANK[c] > CALL_RANK[hit])) hit = c; } }
             if (hit) hits.push([l, hit]);
+            if (isScreened(l)) callOf.push([l, hit || null]);
           });
         });
+        m._callOf = callOf;
         var sig = hits.map(function (h) { return L.stamp(h[0]) + ':' + h[1]; }).sort().join(',') + '#' + (passRows || []).map(function (r) { return r.site_id; }).sort().join(',');
         if (sig === m._passSig) return;
+        applyCallFilter(m);
         m._passSig = sig;
         m._passGroup.clearLayers();
         hits.forEach(function (h) {
           var l = h[0], call = h[1];
-          var o = L.polygon(l.getLatLngs(), L.extend({}, PASS_STYLE, { color: CALL_COLOR[call] || PASS_STYLE.color })); o._passOutline = true; o._callOutline = call; m._passGroup.addLayer(o);
+          var w = (call === 'Pass') ? 3 : 4.5;
+          var h = L.polygon(l.getLatLngs(), L.extend({}, PASS_STYLE, { color: '#ffffff', weight: w + 4, opacity: 0.9 })); h._passOutline = true; h._callHalo = true; h._haloCall = call; m._passGroup.addLayer(h);
+          var o = L.polygon(l.getLatLngs(), L.extend({}, PASS_STYLE, { color: CALL_COLOR[call] || PASS_STYLE.color, weight: w })); o._passOutline = true; o._callOutline = call; m._passGroup.addLayer(o);
           try { var el = o.getElement && o.getElement(); if (el) el.setAttribute('class', (el.getAttribute('class') || '') + ' pass-outline call-outline-' + call.toLowerCase()); } catch (e) { }
         });
       } catch (e) { }
     });
   }
+
+  /* ---------- Call filter: show only Pursue / Check / Pass / unassigned (AA-21, 2026-12-18) ---------- */
+  var callFilter = '';
+  try { callFilter = localStorage.getItem('ab1751_callFilter_' + MP) || ''; } catch (e) { }
+  function isScreened(l) {
+    if (l._passOutline) return false;
+    if (l._si != null) return true;
+    var p = l.feature && l.feature.properties; if (!p) return false;
+    if (MP === 'sync') return p.a != null && p.c != null && !l._free;
+    return p.apns != null && (p.overall_status != null || p.site_id != null || p.c != null);
+  }
+  function setHidden(l, hide) {
+    var o = l.options;
+    if (hide) {
+      if (!l._cfSaved) l._cfSaved = { opacity: o.opacity, fillOpacity: o.fillOpacity, interactive: o.interactive };
+      o.interactive = false;
+      if (l.setStyle) l.setStyle({ opacity: 0, fillOpacity: 0 });
+    } else if (l._cfSaved) {
+      o.interactive = l._cfSaved.interactive;
+      if (l.setStyle) l.setStyle({ opacity: l._cfSaved.opacity, fillOpacity: l._cfSaved.fillOpacity });
+      l._cfSaved = null;
+    }
+  }
+  function applyCallFilter(m) {
+    var list = m._callOf || [];
+    list.forEach(function (x) {
+      var l = x[0], c = x[1];
+      var hide = false;
+      if (callFilter === 'unassigned') hide = !!c;
+      else if (callFilter) hide = c !== callFilter;
+      setHidden(l, hide);
+    });
+    if (m._passGroup) m._passGroup.eachLayer(function (o) {
+      var show;
+      if (callFilter === 'unassigned') show = false;
+      else if (!callFilter) show = true;
+      else show = (o._callOutline || o._haloCall) === callFilter;
+      if (o.setStyle) o.setStyle({ opacity: show ? (o._callHalo ? 0.9 : 1) : 0 });
+    });
+  }
+  function setCallFilter(v) {
+    callFilter = v || '';
+    try { localStorage.setItem('ab1751_callFilter_' + MP, callFilter); } catch (e) { }
+    PASS_MAPS.forEach(function (m) { try { applyCallFilter(m); } catch (e) { } });
+    document.querySelectorAll('select.call-filter').forEach(function (s) { if (s.value !== callFilter) s.value = callFilter; });
+  }
+  window.__callFilter = function (v) { if (v !== undefined) setCallFilter(v); return callFilter; };
+  function addCallFilter() {
+    if (document.getElementById('call-filter-row')) return;
+    var anchor = document.getElementById('pass-legend');
+    var host = anchor ? anchor.parentNode : null;
+    if (!host) return;
+    var last = host.querySelectorAll('.call-legend'); last = last.length ? last[last.length - 1] : anchor;
+    var row = document.createElement('div'); row.id = 'call-filter-row'; row.className = 'call-filter-row'; row.style.cssText = 'font-size:12px;margin-top:3px';
+    row.innerHTML = '<label>Show by review call: <select class="call-filter" style="font:inherit;font-size:12px"><option value="">All sites</option><option value="Pursue">Pursue only</option><option value="Check">Check only</option><option value="Pass">Pass only</option><option value="unassigned">Unassigned only</option></select></label>';
+    last.parentNode.insertBefore(row, last.nextSibling);
+    var sel = row.querySelector('select'); sel.value = callFilter;
+    sel.addEventListener('change', function () { setCallFilter(sel.value); });
+  }
   function addPassLegend() {
+    setTimeout(addCallFilter, 0);
     if (document.getElementById('pass-legend')) return;
-    var rows = [['#16a34a', 'Green outline: Pursue'], ['#d4a00a', 'Yellow outline: Check'], ['#dc2626', 'Red outline: Pass']];
+    var rows = [['#16a34a', 'Thick green outline: Pursue'], ['#d4a00a', 'Thick yellow outline: Check'], ['#dc2626', 'Red outline: Pass']];
     var rv = document.getElementById('mu-review');
     if (rv) {
       var lgs = rv.querySelectorAll('.mu-lg'); if (!lgs.length) return;
@@ -325,7 +391,8 @@
       });
     }
   }
-  setInterval(function () { addPassLegend(); if (me) loadPass(); }, 60000);
+  setInterval(function () { addPassLegend(); addCallFilter(); if (me) loadPass(); PASS_MAPS.forEach(function (m) { if (callFilter) { try { applyCallFilter(m); } catch (e) { } } }); }, 60000);
+  [3000, 8000, 15000, 30000].forEach(function (t) { setTimeout(function () { addPassLegend(); addCallFilter(); }, t); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && me) loadPass(); });
   window.addEventListener('focus', function () { if (me) loadPass(); });
   /* ---------- Parcels for Google Earth (KML): built in the browser from parcel data already loaded in the map ---------- */

@@ -336,7 +336,8 @@
     var ap = dlParam('apn'); if (!ap) return;
     var m = [null, ap];
     var apn = digits(m[1]); if (!apn) return;
-    setTimeout(function () { window.__rev.zoomToKey(mapKeyForApn(apn), true); }, 300);
+    /* AA-21: an #apn= / ?apn= link opens that parcel's own popup (parcel-view.js); fall back to the site. */
+    setTimeout(function () { if (window.__pvOpenParcel && window.__pvOpenParcel(apn)) return; window.__rev.zoomToKey(mapKeyForApn(apn), true); }, 300);
     setTimeout(function () { document.querySelectorAll('.revbox').forEach(syncBox); }, 900);
   }
 
