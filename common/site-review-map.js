@@ -225,9 +225,11 @@
     fetch('../common/crit-' + ck + '.json?v=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j) { critKeys = j; refreshAll(); } }).catch(function () { });
   }
   whoami();
-  /* ---------- Pass outline: parcels of sites marked Pass (call Pass or old Kill) get a red outline ---------- */
+  /* ---------- Call outlines: parcels of sites with a call get a colored outline (Pursue/Keep green, Check/Dig amber, Pass/Kill red) ---------- */
   var PASS_MAPS = [], passRows = null, passLoaded = false, passT = null, passIdx = null, passIdxN = -1;
   var PASS_STYLE = { pane: 'passOutline', color: '#dc2626', weight: 3, opacity: 1, dashArray: null, fill: false, interactive: false };
+  var CALL_COLOR = { Pursue: '#16a34a', Check: '#d4a00a', Pass: '#dc2626' };
+  var CALL_RANK = { Pass: 3, Pursue: 2, Check: 1 };
   if (window.L && L.Map && L.Map.addInitHook) L.Map.addInitHook(function () { PASS_MAPS.push(this); var m = this; this.on('layeradd', function () { schedulePass(400); }); schedulePass(800); m.on('zoomend', function () { schedulePass(200); }); });
   function schedulePass(ms) { clearTimeout(passT); passT = setTimeout(drawPass, ms || 100); }
   function napn(s) { return String(s == null ? '' : s).toUpperCase().replace(/[^0-9A-Z]/g, ''); }
@@ -236,22 +238,23 @@
     try {
       var out = [], i = 0;
       for (;;) {
-        var q = await sb.from('site_review_board').select('site_id,apns,call').in('market', MARKETS).in('call', ['Pass', 'Kill']).order('site_id').range(i, i + 999);
+        var q = await sb.from('site_review_board').select('site_id,apns,call').in('market', MARKETS).in('call', ['Pass', 'Kill', 'Pursue', 'Keep', 'Check', 'Dig']).order('site_id').range(i, i + 999);
         if (q.error) throw q.error;
         out = out.concat(q.data || []);
         if (!q.data || q.data.length < 1000) break;
         i += 1000;
       }
-      passRows = out.filter(function (r) { var c = normCall(r.call); return c === 'Pass'; });
+      passRows = out.filter(function (r) { var c = normCall(r.call); return !!CALL_COLOR[c]; }).map(function (r) { return { site_id: r.site_id, apns: r.apns, call: normCall(r.call) }; });
       passLoaded = true;
     } catch (e) { return; }
     drawPass();
   }
+  function putCall(o, k, c) { if (!o[k] || CALL_RANK[c] > CALL_RANK[o[k]]) o[k] = c; }
   function passSets() {
     var ids = {}, apns = {};
     (passRows || []).forEach(function (r) {
-      ids[String(r.site_id)] = 1;
-      String(r.apns || '').split(/[,;]/).forEach(function (a) { var d = napn(a); if (d) apns[d] = 1; });
+      putCall(ids, String(r.site_id), r.call);
+      String(r.apns || '').split(/[,;]/).forEach(function (a) { var d = napn(a); if (d) putCall(apns, d, r.call); });
     });
     return { ids: ids, apns: apns };
   }
@@ -279,40 +282,47 @@
           eachLeaf(top, function (l) {
             if (!isPoly(l) || l._passOutline || seen.indexOf(l) >= 0) return;
             seen.push(l);
-            var hit = false, p = l.feature && l.feature.properties;
-            if (p && p.site_id != null && ps.ids[String(p.site_id)]) hit = true;
-            if (!hit && l._si != null && typeof SITES !== 'undefined' && SITES[l._si] && ps.ids[String(SITES[l._si][0])]) hit = true;
-            if (!hit && l._si == null) { var aa = layerApns(l); for (var k = 0; k < aa.length; k++) if (ps.apns[aa[k]]) { hit = true; break; } }
-            if (hit) hits.push(l);
+            var hit = null, p = l.feature && l.feature.properties;
+            if (p && p.site_id != null && ps.ids[String(p.site_id)]) hit = ps.ids[String(p.site_id)];
+            if (!hit && l._si != null && typeof SITES !== 'undefined' && SITES[l._si] && ps.ids[String(SITES[l._si][0])]) hit = ps.ids[String(SITES[l._si][0])];
+            if (l._si == null) { var aa = layerApns(l); for (var k = 0; k < aa.length; k++) { var c = ps.apns[aa[k]]; if (c && (!hit || CALL_RANK[c] > CALL_RANK[hit])) hit = c; } }
+            if (hit) hits.push([l, hit]);
           });
         });
-        var sig = hits.map(function (l) { return L.stamp(l); }).sort().join(',') + '#' + (passRows || []).map(function (r) { return r.site_id; }).sort().join(',');
+        var sig = hits.map(function (h) { return L.stamp(h[0]) + ':' + h[1]; }).sort().join(',') + '#' + (passRows || []).map(function (r) { return r.site_id; }).sort().join(',');
         if (sig === m._passSig) return;
         m._passSig = sig;
         m._passGroup.clearLayers();
-        hits.forEach(function (l) {
-          var o = L.polygon(l.getLatLngs(), PASS_STYLE); o._passOutline = true; m._passGroup.addLayer(o);
-          try { var el = o.getElement && o.getElement(); if (el) el.setAttribute('class', (el.getAttribute('class') || '') + ' pass-outline'); } catch (e) { }
+        hits.forEach(function (h) {
+          var l = h[0], call = h[1];
+          var o = L.polygon(l.getLatLngs(), L.extend({}, PASS_STYLE, { color: CALL_COLOR[call] || PASS_STYLE.color })); o._passOutline = true; o._callOutline = call; m._passGroup.addLayer(o);
+          try { var el = o.getElement && o.getElement(); if (el) el.setAttribute('class', (el.getAttribute('class') || '') + ' pass-outline call-outline-' + call.toLowerCase()); } catch (e) { }
         });
       } catch (e) { }
     });
   }
   function addPassLegend() {
     if (document.getElementById('pass-legend')) return;
-    var row;
+    var rows = [['#16a34a', 'Green outline: Pursue'], ['#d4a00a', 'Yellow outline: Check'], ['#dc2626', 'Red outline: Pass']];
     var rv = document.getElementById('mu-review');
     if (rv) {
       var lgs = rv.querySelectorAll('.mu-lg'); if (!lgs.length) return;
-      row = document.createElement('div'); row.id = 'pass-legend'; row.className = 'mu-lg';
-      row.innerHTML = '<span class="ex" style="background:#fdae61;border:3px solid #dc2626"></span><span>Red outline: marked Pass</span>';
-      lgs[lgs.length - 1].parentNode.insertBefore(row, lgs[lgs.length - 1].nextSibling);
+      var after = lgs[lgs.length - 1];
+      rows.forEach(function (rw, i) {
+        var row = document.createElement('div'); if (i === 0) row.id = 'pass-legend'; row.className = 'mu-lg call-legend';
+        row.innerHTML = '<span class="ex" style="background:#fdae61;border:3px solid ' + rw[0] + '"></span><span>' + rw[1] + '</span>';
+        after.parentNode.insertBefore(row, after.nextSibling); after = row;
+      });
       return;
     }
     var fp = document.querySelector('#fpanel .note');
     if (fp && /Reviewed = thick black outline/.test(fp.textContent)) {
-      row = document.createElement('div'); row.id = 'pass-legend'; row.className = 'note';
-      row.innerHTML = '<span style="display:inline-block;width:22px;height:12px;border:3px solid #dc2626;vertical-align:middle;margin-right:4px;box-sizing:border-box"></span>Red outline: marked Pass';
-      fp.parentNode.insertBefore(row, fp.nextSibling);
+      var prev = fp;
+      rows.forEach(function (rw, i) {
+        var row = document.createElement('div'); if (i === 0) row.id = 'pass-legend'; row.className = 'note call-legend';
+        row.innerHTML = '<span style="display:inline-block;width:22px;height:12px;border:3px solid ' + rw[0] + ';vertical-align:middle;margin-right:4px;box-sizing:border-box"></span>' + rw[1];
+        prev.parentNode.insertBefore(row, prev.nextSibling); prev = row;
+      });
     }
   }
   setInterval(function () { addPassLegend(); if (me) loadPass(); }, 60000);
