@@ -16,7 +16,8 @@
   function digits(s) { return String(s || '').replace(/\D/g, ''); }
   function fmtTs(t) { if (!t) return ''; return new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' }) + ' PT'; }
   var css = '.srm{margin-top:8px;border:1px solid #c7d2fe;background:#f5f7ff;border-radius:6px;padding:6px 8px;font-size:12px}' +
-    '.srm.keep{border-color:#16a34a;background:#f0fdf4}.srm.kill{border-color:#dc2626;background:#fef2f2}.srm.dig{border-color:#eab308;background:#fefce8}' +
+    '.srm.pursue,.srm.keep{border-color:#16a34a;background:#f0fdf4}.srm.pass,.srm.kill{border-color:#dc2626;background:#fef2f2}.srm.check,.srm.dig{border-color:#eab308;background:#fefce8}' +
+    '.srm .pin.on{color:#a16207;font-weight:600}' +
     '.srm h4{margin:0 0 4px;font-size:12.5px}.srm .g{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.srm label{display:inline-flex;gap:3px;align-items:center;font-size:12px}' +
     '.srm select,.srm textarea,.srm input{font:inherit;font-size:12px;border:1px solid #cbd5e1;border-radius:4px;padding:2px 4px;background:#fff}.srm textarea{width:100%;box-sizing:border-box}' +
     '.srm .o{color:#9a3412;font-size:11px}.srm .mut{color:#6b7280}.srm details{margin-top:4px}.srm table{border-collapse:collapse;width:100%}.srm td{padding:1px 3px;border-bottom:1px solid #e5e7eb}' +
@@ -77,6 +78,9 @@
     var ovr = {}; (r[2].data || []).forEach(function (o) { ovr[o.field] = o; });
     return { row: row, scores: scores, ovr: ovr };
   }
+  var OLDCALL = { Keep: 'Pursue', Dig: 'Check', Kill: 'Pass' };
+  function normCall(c) { return c ? (OLDCALL[c] || c) : null; }
+  var CALLO = { Pursue: 'Pursue: going after it', Check: 'Check: needs an answer first', Pass: 'Pass: not for us' };
   function ov(c, f) { var o = c.ovr[f]; return o && o.value != null && o.value !== '' ? o : null; }
   function html(c, multi) {
     var r = c.row, sid = r.site_id;
@@ -84,16 +88,19 @@
     var vals = members.map(function (x) { return c.scores[x]; }).filter(function (x) { return x != null; });
     var avg = vals.length ? (vals.reduce(function (a, b) { return a + b; }, 0) / vals.length).toFixed(1) : '-';
     var screenElig = r.bucket === 'Top 20' ? 'Top 20 list' : (r.bucket || '');
-    var h = '<div class="srm ' + (r.call ? r.call.toLowerCase() : '') + '" data-sid="' + esc(sid) + '"><h4>Site Review &middot; ' + esc(sid) + ((r.rank != null || ro) ? ' &middot; rank ' + esc(ro ? ro.value : r.rank) : ' &middot; not ranked (excluded)') +
+    var call = normCall(r.call);
+    var h = '<div class="srm ' + (call ? call.toLowerCase() : '') + '" data-sid="' + esc(sid) + '"><h4>Site Review &middot; ' + esc(sid) + ((r.rank != null || ro) ? ' &middot; rank ' + esc(ro ? ro.value : r.rank) : ' &middot; not ranked (excluded)') +
       (ro ? ' <span class="o">screen said ' + esc(r.rank == null ? 'excluded' : r.rank) + ' (' + esc(ro.updated_by) + ')</span>' : '') + '</h4>' +
       (multi ? '<div class="mut">This parcel belongs to more than one review site; each is shown.</div>' : '') +
       (r.bucket === 'Excluded' && r.excl_reason ? '<div class="o">Excluded: ' + esc(r.excl_reason) + '</div>' : '') +
-      '<div class="g"><label>Call <select data-srm="call"><option value="">-</option>' + ['Keep', 'Dig', 'Kill'].map(function (x) { return '<option' + (r.call === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label>' +
+      '<div class="g"><label title="' + esc(call ? CALLO[call] || '' : 'Pursue: going after it. Check: needs an answer first. Pass: not for us.') + '">Call <select data-srm="call"><option value="">-</option>' + ['Pursue', 'Check', 'Pass'].map(function (x) { return '<option title="' + esc(CALLO[x]) + '"' + (call === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label>' +
       members.map(function (mn) {
         var cur = c.scores[mn];
         if (mn !== me) return '<span>' + esc(mn) + ': <b>' + (cur == null ? '-' : cur) + '</b></span>';
         return '<label>' + esc(mn) + ' (you) <select data-srm="score"><option value="">-</option>' + [1, 2, 3, 4, 5].map(function (n) { return '<option' + (cur === n ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></label>';
-      }).join('') + '<span>Avg <b>' + avg + '</b></span></div>' +
+      }).join('') + '<span>Avg <b>' + avg + '</b></span>' +
+      (call === 'Pursue' ? '<label title="Stage only matters once a site is Pursue">Stage <select data-srm="stage"><option value="">-</option>' + ['Reviewing', 'Owner contacted', 'In talks', 'LOI', 'Dead'].map(function (x) { return '<option' + (r.stage === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label>' +
+      '<label title="Owner: who is leading it">Owner <select data-srm="lead"><option value="">-</option>' + members.concat(r.lead && members.indexOf(r.lead) < 0 ? [r.lead] : []).map(function (x) { return '<option' + (r.lead === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></label>' : '') + '</div>' +
       '<div class="g" style="margin-top:4px"><label>Eligibility <select data-srm="ovr" data-f="eligibility" data-screen="' + esc(screenElig) + '"><option value="">screen: ' + esc(screenElig || 'n/a') + '</option>' +
       ['Eligible', 'Eligible w/ flags', 'Likely ineligible', 'Excluded'].map(function (x) { return '<option' + (eo && eo.value === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label>' +
       (eo ? '<span class="o">screen said ' + esc(screenElig) + ' &middot; ' + esc(eo.updated_by) + ' ' + fmtTs(eo.updated_at) + '</span>' : '') +
@@ -184,6 +191,8 @@
     try {
       if (k === 'call') return saveBoard(sid, { call: el.value || null }, pnl);
       if (k === 'notes' || k === 'next_step') { var p = {}; p[k] = el.value; return saveBoard(sid, p, pnl); }
+      if (k === 'priority' || k === 'stage' || k === 'lead') { var p2 = {}; p2[k] = el.value || null; return saveBoard(sid, p2, pnl); }
+      if (k === 'short') return saveBoard(sid, { shortlisted: el.checked }, pnl);
       if (k === 'score') {
         setSt(pnl, 'Saving...');
         var r = el.value ? await sb.from('site_review_scores').upsert({ site_id: sid, member: me, score: parseInt(el.value, 10), updated_at: new Date().toISOString() }, { onConflict: 'site_id,member' })

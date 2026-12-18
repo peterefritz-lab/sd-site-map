@@ -168,7 +168,7 @@
     var sel = function (f, opts, cur) { return '<select data-f="' + f + '"><option value=""></option>' + opts.map(function (o) { return '<option' + (o === cur ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>'; };
     var stOpts = ['New', 'Reviewing', 'Pursue', 'Hold', 'Pass'].concat(hasSites ? ['Outreach', 'LOI', 'Dead'] : []);
     if (stOpts.indexOf(st) < 0) stOpts.push(st);
-    return '<div class="revbox" data-key="' + esc(rec.key) + '"><b>Review</b> <span class="sp-note">(shared with the portal)</span>' +
+    return '<div class="revbox srm-lean" data-key="' + esc(rec.key) + '"><b>Review</b> <span class="sp-note">(shared with the portal)</span>' +
       '<div class="row"><label>Grade' + sel('grade', ['A', 'B', 'C', 'D', 'Pass'], g) + '</label><label>Priority' + sel('priority', ['High', 'Medium', 'Low'], pr) + '</label></div>' +
       '<label>Status<select data-f="status">' + stOpts.map(function (o) { return '<option' + (o === st ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label>' +
       '<label>Notes<textarea data-f="notes" rows="2">' + esc((s && s.notes) || '') + '</textarea></label>' +

@@ -840,7 +840,8 @@ body.filters-collapsed #panel{display:none}
 }
 .qcn{background:#fff4e5;border-left:3px solid #e67e22;padding:3px 6px;margin:3px 0;font-size:12px;line-height:1.35}
 
-</style></head><body>
+</style><style>.revbox.srm-lean .rg,.revbox.srm-lean>label,.revbox.srm-lean .rrow,.revbox.srm-lean .rts,.revbox.srm-lean .rh{display:none!important}.revbox.srm-lean{border:0;padding:0;margin:0;background:none}</style>
+</head><body>
 <div id="map"></div>
 <button type="button" id="filters-toggle" aria-controls="panel" aria-expanded="true" title="Open or close the Layers &amp; Filters panel">Layers &amp; Filters</button>
 <div id="panel"><div id="panel-head"><h3>AB 1751 screen - San Diego County - all 18 cities + unincorporated</h3><button type="button" id="filters-close" aria-label="Close filters">&times;</button></div>
@@ -1428,8 +1429,8 @@ body.test-map #panel{top:calc(var(--tbh,32px) + 24px) !important}
   function reviewBoxHtml(key, meta){
     const r=getRec(key);
     const ini=r.initials||ReviewStore.getInitials()||'';
-    return `<div class="revbox" data-revkey="${esc(key)}">
-      <div class="rh">Review <span class="rev-mode">(saved in this browser)</span></div>
+    return `<div class="revbox srm-lean" data-revkey="${esc(key)}">
+      <div class="rh" style="display:none">Review <span class="rev-mode">(saved in this browser)</span></div>
       <div class="rg">
         <label>Grade
           <select data-f="grade">${opt(GRADES,r.grade,true)}</select>
@@ -2120,5 +2121,5 @@ body.test-map #panel{top:calc(var(--tbh,32px) + 24px) !important}
 <script src="owner.js?v=1"></script>
 <script src="portal-sync.js?v=dl1"></script>
 <script src="map-ui.js?v=layers3"></script>
-<script src="../common/site-review-map.js?v=1"></script>
+<script src="../common/site-review-map.js?v=cg1"></script>
 </body></html>
