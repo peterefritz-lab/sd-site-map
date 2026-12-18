@@ -35,6 +35,7 @@
       var m = r.data.find(function (x) { return String(x.email).toLowerCase() === email; });
       me = m ? m.display_name : null;
     } catch (e) { me = null; }
+    loadPass();
     return me;
   }
   sb.auth.onAuthStateChange(function () { setTimeout(function () { whoami().then(refreshAll); }, 0); });
@@ -184,6 +185,7 @@
     var r = await sb.from('site_review_board').update(patch).eq('site_id', sid).select().single();
     if (r.error) { setSt(pnl, 'Could not save: ' + r.error.message); return; }
     refreshSite(sid);
+    if ('call' in patch) loadPass();
   }
   document.addEventListener('change', async function (e) {
     var el = e.target; if (!el || !el.getAttribute) return; var k = el.getAttribute('data-srm'); if (!k) return;
@@ -215,6 +217,7 @@
     ['site_review_board', 'site_review_scores', 'site_review_overrides'].forEach(function (t) {
       ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, function (p) { var sid = (p.new && p.new.site_id) || (p.old && p.old.site_id); if (sid) refreshSite(sid); });
     });
+    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'site_review_board' }, function () { loadPass(); });
     ch.subscribe();
   } catch (e) { }
   if (MP && MP !== 'sync') {
@@ -222,4 +225,97 @@
     fetch('../common/crit-' + ck + '.json?v=1').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j) { critKeys = j; refreshAll(); } }).catch(function () { });
   }
   whoami();
+  /* ---------- Pass outline: parcels of sites marked Pass (call Pass or old Kill) get a red outline ---------- */
+  var PASS_MAPS = [], passRows = null, passLoaded = false, passT = null, passIdx = null, passIdxN = -1;
+  var PASS_STYLE = { pane: 'passOutline', color: '#dc2626', weight: 3, opacity: 1, dashArray: null, fill: false, interactive: false };
+  if (window.L && L.Map && L.Map.addInitHook) L.Map.addInitHook(function () { PASS_MAPS.push(this); var m = this; this.on('layeradd', function () { schedulePass(400); }); schedulePass(800); m.on('zoomend', function () { schedulePass(200); }); });
+  function schedulePass(ms) { clearTimeout(passT); passT = setTimeout(drawPass, ms || 100); }
+  function napn(s) { return String(s == null ? '' : s).toUpperCase().replace(/[^0-9A-Z]/g, ''); }
+  async function loadPass() {
+    if (!me) { passRows = null; passLoaded = false; drawPass(); return; }
+    try {
+      var out = [], i = 0;
+      for (;;) {
+        var q = await sb.from('site_review_board').select('site_id,apns,call').in('market', MARKETS).in('call', ['Pass', 'Kill']).order('site_id').range(i, i + 999);
+        if (q.error) throw q.error;
+        out = out.concat(q.data || []);
+        if (!q.data || q.data.length < 1000) break;
+        i += 1000;
+      }
+      passRows = out.filter(function (r) { var c = normCall(r.call); return c === 'Pass'; });
+      passLoaded = true;
+    } catch (e) { return; }
+    drawPass();
+  }
+  function passSets() {
+    var ids = {}, apns = {};
+    (passRows || []).forEach(function (r) {
+      ids[String(r.site_id)] = 1;
+      String(r.apns || '').split(/[,;]/).forEach(function (a) { var d = napn(a); if (d) apns[d] = 1; });
+    });
+    return { ids: ids, apns: apns };
+  }
+  function layerApns(l) {
+    var out = [], p = l.feature && l.feature.properties;
+    if (p) { if (p.a != null) out.push(p.a); if (p.apns != null) String(p.apns).split(/[,;]/).forEach(function (a) { out.push(a); }); }
+    if (l._apns && l._apns.length) l._apns.forEach(function (a) { out.push(a); });
+    return out.map(napn).filter(Boolean);
+  }
+  function isPoly(l) { return l && (l instanceof L.Polygon) && typeof l.getLatLngs === 'function'; }
+  function eachLeaf(g, fn) { if (!g) return; if (g.eachLayer && !(g instanceof L.Polygon)) g.eachLayer(function (c) { eachLeaf(c, fn); }); else fn(g); }
+  function drawPass() {
+    if (!window.L) return;
+    addPassLegend();
+    PASS_MAPS = PASS_MAPS.filter(function (m) { return m && m._container && document.body.contains(m._container); });
+    var ps = passSets(), any = passLoaded && (passRows || []).length > 0;
+    PASS_MAPS.forEach(function (m) {
+      try {
+        if (!m.getPane('passOutline')) { var pn = m.createPane('passOutline'); pn.style.zIndex = 450; pn.style.pointerEvents = 'none'; }
+        if (!m._passGroup) { m._passGroup = L.layerGroup(); m._passSig = null; }
+        if (me && passLoaded && !m.hasLayer(m._passGroup)) m._passGroup.addTo(m);
+        if (!me || !passLoaded) { m._passGroup.clearLayers(); m._passSig = null; if (m.hasLayer(m._passGroup)) m.removeLayer(m._passGroup); return; }
+        var hits = [], seen = [];
+        if (any) m.eachLayer(function (top) {
+          eachLeaf(top, function (l) {
+            if (!isPoly(l) || l._passOutline || seen.indexOf(l) >= 0) return;
+            seen.push(l);
+            var hit = false, p = l.feature && l.feature.properties;
+            if (p && p.site_id != null && ps.ids[String(p.site_id)]) hit = true;
+            if (!hit && l._si != null && typeof SITES !== 'undefined' && SITES[l._si] && ps.ids[String(SITES[l._si][0])]) hit = true;
+            if (!hit && l._si == null) { var aa = layerApns(l); for (var k = 0; k < aa.length; k++) if (ps.apns[aa[k]]) { hit = true; break; } }
+            if (hit) hits.push(l);
+          });
+        });
+        var sig = hits.map(function (l) { return L.stamp(l); }).sort().join(',') + '#' + (passRows || []).map(function (r) { return r.site_id; }).sort().join(',');
+        if (sig === m._passSig) return;
+        m._passSig = sig;
+        m._passGroup.clearLayers();
+        hits.forEach(function (l) {
+          var o = L.polygon(l.getLatLngs(), PASS_STYLE); o._passOutline = true; m._passGroup.addLayer(o);
+          try { var el = o.getElement && o.getElement(); if (el) el.setAttribute('class', (el.getAttribute('class') || '') + ' pass-outline'); } catch (e) { }
+        });
+      } catch (e) { }
+    });
+  }
+  function addPassLegend() {
+    if (document.getElementById('pass-legend')) return;
+    var row;
+    var rv = document.getElementById('mu-review');
+    if (rv) {
+      var lgs = rv.querySelectorAll('.mu-lg'); if (!lgs.length) return;
+      row = document.createElement('div'); row.id = 'pass-legend'; row.className = 'mu-lg';
+      row.innerHTML = '<span class="ex" style="background:#fdae61;border:3px solid #dc2626"></span><span>Red outline: marked Pass</span>';
+      lgs[lgs.length - 1].parentNode.insertBefore(row, lgs[lgs.length - 1].nextSibling);
+      return;
+    }
+    var fp = document.querySelector('#fpanel .note');
+    if (fp && /Reviewed = thick black outline/.test(fp.textContent)) {
+      row = document.createElement('div'); row.id = 'pass-legend'; row.className = 'note';
+      row.innerHTML = '<span style="display:inline-block;width:22px;height:12px;border:3px solid #dc2626;vertical-align:middle;margin-right:4px;box-sizing:border-box"></span>Red outline: marked Pass';
+      fp.parentNode.insertBefore(row, fp.nextSibling);
+    }
+  }
+  setInterval(function () { addPassLegend(); if (me) loadPass(); }, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && me) loadPass(); });
+  window.addEventListener('focus', function () { if (me) loadPass(); });
 })();
