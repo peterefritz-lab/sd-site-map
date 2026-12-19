@@ -157,9 +157,9 @@
     if (p.lv != null || p.iv != null) o.push('Assessed land ' + money(p.lv) + ' · improvements ' + money(p.iv) + ' (Prop 13 base-year values, not market)');
     return o;
   }
-  function recFromTop(p) { return { key: p.site_id, c: p.c, an: p.an, ax: p.ax, apns: apnList(p.apns), kind: p.role, title: (p.role === 'top' ? 'TOP ' + p.rank + ' · ' : (p.ax ? 'Excluded: airport-incompatible · ' : 'Excluded at aerial/web check · ')) + p.site_id, addr: p.addr, acres: p.acres, units: p.units, zone: p.zones, juris: p.subarea, lat: p.lat, lon: p.lon,
+  function recFromTop(p) { return { key: p.site_id, c: p.c, an: p.an, hn: p.hn, ax: p.ax, apns: apnList(p.apns), kind: p.role, title: (p.role === 'top' ? 'TOP ' + p.rank + ' · ' : (p.ax ? (p.hx && p.failing !== 'airport' ? 'Excluded: federal critical habitat (50%+) · ' : 'Excluded: airport-incompatible · ') : 'Excluded at aerial/web check · ')) + p.site_id, addr: p.addr, acres: p.acres, units: p.units, zone: p.zones, juris: p.subarea, lat: p.lat, lon: p.lon,
     lines: [p.addr || '(no situs address in county data)', 'APN(s): ' + p.apns, p.subarea, p.acres + ' ac combined · ~' + p.units + ' homes @ AB 1751 floor (22.5 du/ac; 15 in Canyon Lake/Calimesa; cap 150)', 'Zone: ' + p.zones, 'Slope: ' + (p.slope_status || ''), 'Flags: ' + (p.flags || 'none')].concat(p.stype && p.stype.charAt(0) === 'O' ? ['Same-owner group: touching parcels share one mailing address (owner-name proxy; names pulled for the top 15 only)'] : []), own: ownerLines(p), note: p.use }; }
-  function recFromPool(p, c) { var a = apnList(p.apns); return { key: a[0] || ('PID' + Math.round(c.lat * 1e5)), apns: a, kind: 'pool', c: p.c, an: p.an, ax: p.ax, title: p.ax ? 'Excluded: airport - residential incompatible (not ranked)' : (p.overall_status === 'Eligible' ? 'Eligible' : 'Eligible w/ flags') + ' parcel', addr: '', acres: p.acres, zone: p.zone, juris: p.subarea, lat: c.lat, lon: c.lng,
+  function recFromPool(p, c) { var a = apnList(p.apns); return { key: a[0] || ('PID' + Math.round(c.lat * 1e5)), apns: a, kind: 'pool', c: p.c, an: p.an, hn: p.hn, ax: p.ax, title: p.ax ? (p.hx && p.failing !== 'airport' ? 'Excluded: federal critical habitat covers 50%+ (not ranked)' : 'Excluded: airport - residential incompatible (not ranked)') : (p.overall_status === 'Eligible' ? 'Eligible' : 'Eligible w/ flags') + ' parcel', addr: '', acres: p.acres, zone: p.zone, juris: p.subarea, lat: c.lat, lon: c.lng,
     lines: ['APN ' + p.apns, p.subarea, p.acres + ' ac · zone ' + p.zone, 'Potential (footprint proxy): ' + p.potential, 'Flags: ' + (p.flagged_criteria || 'none'), 'Single parcel; contiguous assemblages are in the workbook'], own: ownerLines(p), note: '' }; }
   function reviewBox(rec) {
     var s = siteFor(rec), link = portalBase() && s ? portalBase() + '#/sites/riverside/portal/' + encodeURIComponent(s.code) : '';
@@ -180,7 +180,7 @@
   function popupHtml(rec) {
     KEYS[rec.key] = rec;
     return '<div class="pp"><h3>' + esc(rec.title) + '</h3>' + rec.lines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') +
-      (rec.c && window.ABChecks ? ABChecks.html(DATA && DATA.crit, rec.c, rec.an) : '') +
+      (rec.c && window.ABChecks ? ABChecks.html(DATA && DATA.crit, rec.c, rec.an, rec.hn) : '') +
       (rec.note ? '<div><i>' + esc(rec.note) + '</i></div>' : '') +
       '<div class="k">' + (rec.own ? rec.own.map(function (l) { return '<div>' + (typeof l === 'string' ? esc(l) : esc(l.t) + ' <a target="_blank" rel="noopener" href="' + esc(l.u) + '">&#8599;</a>') + '</div>'; }).join('') : 'Owner / assessed value: not in this lookup') + '<div>Last sale: not in free data</div></div>' +
       '<div><a target="_blank" rel="noopener" href="' + gmaps(rec.lat, rec.lon) + '">Google Maps</a> · <a target="_blank" rel="noopener" href="' + earth(rec.lat, rec.lon) + '">Google Earth</a></div>' + reviewBox(rec) + '</div>';

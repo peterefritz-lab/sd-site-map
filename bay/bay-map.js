@@ -150,9 +150,9 @@
   var CLS = { top: '#e00000', excl: '#7a7a7a', E: '#1a9850', F: '#fdae61' };
   function gmaps(y, x) { return 'https://www.google.com/maps/search/?api=1&query=' + (+y).toFixed(6) + ',' + (+x).toFixed(6); }
   function earth(y, x) { return 'https://earth.google.com/web/search/' + (+y).toFixed(6) + ',' + (+x).toFixed(6); }
-  function recFromTop(p) { return { key: p.site_id, c: p.c, an: p.an, ax: p.ax, apns: apnList(p.apns), kind: p.role, title: (p.role === 'top' ? 'TOP ' + p.rank + ' · ' : (p.ax ? 'Excluded: airport-incompatible · ' : 'Excluded at aerial/web check · ')) + p.site_id, addr: p.addr, acres: p.acres, units: p.units, zone: p.zones, juris: p.city || p.subarea, county: p.county, lat: p.lat, lon: p.lon,
+  function recFromTop(p) { return { key: p.site_id, c: p.c, an: p.an, hn: p.hn, ax: p.ax, apns: apnList(p.apns), kind: p.role, title: (p.role === 'top' ? 'TOP ' + p.rank + ' · ' : (p.ax ? (p.hx && p.failing !== 'airport' ? 'Excluded: federal critical habitat (50%+) · ' : 'Excluded: airport-incompatible · ') : 'Excluded at aerial/web check · ')) + p.site_id, addr: p.addr, acres: p.acres, units: p.units, zone: p.zones, juris: p.city || p.subarea, county: p.county, lat: p.lat, lon: p.lon,
     lines: [p.addr || '(no situs address in county data)', 'APN(s): ' + p.apns, p.subarea + ' · ' + p.county + ' County', p.acres + ' ac combined · ~' + p.units + ' homes @ AB 1751 floor density for this city (15 or 22.5 du/ac, cap 150)', 'Zone: ' + p.zones, 'Slope: ' + (p.slope_status || ''), 'Flags: ' + (p.flags || 'none')], note: p.use }; }
-  function recFromPool(p, c) { var a = apnList(p.apns); return { key: a[0] || ('PID' + Math.round(c.lat * 1e5)), apns: a, kind: 'pool', c: p.c, an: p.an, ax: p.ax, title: p.ax ? 'Excluded: airport - residential incompatible (not ranked)' : (p.overall_status === 'Eligible' ? 'Eligible' : 'Eligible w/ flags') + ' parcel', addr: '', acres: p.acres, zone: p.zone, juris: p.subarea, county: p.county, lat: c.lat, lon: c.lng,
+  function recFromPool(p, c) { var a = apnList(p.apns); return { key: a[0] || ('PID' + Math.round(c.lat * 1e5)), apns: a, kind: 'pool', c: p.c, an: p.an, hn: p.hn, ax: p.ax, title: p.ax ? (p.hx && p.failing !== 'airport' ? 'Excluded: federal critical habitat covers 50%+ (not ranked)' : 'Excluded: airport - residential incompatible (not ranked)') : (p.overall_status === 'Eligible' ? 'Eligible' : 'Eligible w/ flags') + ' parcel', addr: '', acres: p.acres, zone: p.zone, juris: p.subarea, county: p.county, lat: c.lat, lon: c.lng,
     lines: ['APN ' + p.apns, p.subarea + ' · ' + p.county + ' County', p.acres + ' ac · zone ' + p.zone + ' · floor ' + (p.dfl || 22.5) + ' du/ac', 'Potential (footprint proxy): ' + p.potential, 'Flags: ' + (p.flagged_criteria || 'none'), 'Single parcel; contiguous assemblages are in the workbook'], note: '' }; }
   function reviewBox(rec) {
     var s = siteFor(rec), link = portalBase() && s ? portalBase() + '#/sites/' + slugOf((s && s.county) || rec.county) + '/portal/' + encodeURIComponent(s.code) : '';
@@ -173,7 +173,7 @@
   function popupHtml(rec) {
     KEYS[rec.key] = rec;
     return '<div class="pp"><h3>' + esc(rec.title) + '</h3>' + rec.lines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') +
-      (rec.c && window.ABChecks ? ABChecks.html(DATA && DATA.crit, rec.c, rec.an) : '') +
+      (rec.c && window.ABChecks ? ABChecks.html(DATA && DATA.crit, rec.c, rec.an, rec.hn) : '') +
       (rec.note ? '<div><i>' + esc(rec.note) + '</i></div>' : '') +
       (window.OwnerInfo ? OwnerInfo.slotHtml('bay', rec.apns) : '<div class="k">Owner: not available</div>') +
       '<div><a target="_blank" rel="noopener" href="' + gmaps(rec.lat, rec.lon) + '">Google Maps</a> · <a target="_blank" rel="noopener" href="' + earth(rec.lat, rec.lon) + '">Google Earth</a></div>' + reviewBox(rec) + '</div>';
