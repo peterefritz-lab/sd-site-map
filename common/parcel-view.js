@@ -322,6 +322,7 @@
     });
   }
   window.__pvOpenParcel = function (apn) {
+    if (!SD) return countyOpenParcel(String(apn == null ? '' : apn));
     apn = digits(apn);
     if (SD) {
       sdIndex();
@@ -341,12 +342,12 @@
   };
 
   /* ======================= COUNTY MAPS ======================= */
-  var cPool = null, cSites = null, cParents = null;
+  var cPool = null, cPoolRaw = null, cSites = null, cParents = null;
   function cmap() { var o = window.__oc || window.__bay || window.__cc || window.__rv; return o; }
   function countyIndex() {
     var o = cmap(); if (!o || !o.map || !o.data) return false;
     if (cPool) return true;
-    cPool = {}; cSites = {}; cParents = {};
+    cPool = {}; cPoolRaw = {}; cSites = {}; cParents = {};
     var visit = function (g) {
       if (!g || !g.eachLayer) return;
       g.eachLayer(function (l) {
@@ -354,7 +355,7 @@
         var f = l.feature; if (!f || !f.properties) return;
         var p = f.properties;
         if (p.site_id != null) { if (!cSites[String(p.site_id)]) { cSites[String(p.site_id)] = l; l._pvSite = true; } }
-        else if (p.apns != null && p.overall_status != null) { apnList(p.apns).forEach(function (a) { if (!cPool[a]) cPool[a] = l; }); l._pvPool = true; }
+        else if (p.apns != null && p.overall_status != null) { apnList(p.apns).forEach(function (a) { if (!cPool[a]) cPool[a] = l; }); if (!cPoolRaw[String(p.apns)]) cPoolRaw[String(p.apns)] = l; l._pvPool = true; }
       });
     };
     visit(o.map);
@@ -369,9 +370,20 @@
     l._pvStroke = true;
     l._containsPoint = function (pt) { return L.Polyline.prototype._containsPoint.call(this, pt, true); };
   }
+  /* bugfix 2026-12-19: a link may name a combined feature by all its APNs ("a;b", also %3B-encoded).
+     Look up the joined digits first (old behaviour), then each APN separately; a single member APN already resolves through cPool. */
+  function countyFindParcel(apn) {
+    var l = cPool[apn]; if (l) return l;
+    var raw = String(apn || '');
+    if (cPool[digits(raw)]) return cPool[digits(raw)];
+    var parts = raw.split(/[,;]/).map(digits).filter(function (x) { return x; });
+    for (var i = 0; i < parts.length; i++) { if (cPool[parts[i]]) return cPool[parts[i]]; }
+    if (parts.length > 1 && cPoolRaw) { var j = parts.join(''); for (var k in cPoolRaw) { if (digits(k) === j) return cPoolRaw[k]; } }
+    return null;
+  }
   function countyOpenParcel(apn) {
     if (!countyIndex()) return false;
-    var l = cPool[apn]; if (!l) return false;
+    var l = countyFindParcel(apn); if (!l) return false;
     var o = cmap();
     if (!o.map.hasLayer(l)) { try { l.addTo(o.map); } catch (e) { } }
     var b = l.getBounds();
@@ -455,8 +467,9 @@
   }
   function handleApnLink() {
     if (dlParam('site')) return;
-    var a = digits(dlParam('apn')); if (!a) return;
-    setTimeout(function () { window.__pvOpenParcel(a); }, 900);
+    var raw = dlParam('apn'), a = digits(raw); if (!a) return;
+    /* bugfix 2026-12-19: county maps get the raw value so "a;b" combined-APN links keep their separator */
+    setTimeout(function () { window.__pvOpenParcel(SD ? a : raw); }, 900);
   }
   function legendNote(map) {
     if (SD) {

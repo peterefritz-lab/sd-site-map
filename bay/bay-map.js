@@ -284,12 +284,15 @@
   }
   function deepLink() {
     var sid = dlParam('site'), ap = dlParam('apn'), a = digits(ap), layer = null;
+    /* bugfix 2026-12-19: keep each APN of a combined "a;b" link (digits() alone joins them into one number). */
+    var aq = String(ap || '').split(/[,;]/).map(digits).filter(function (x) { return x; }), aqj = aq.join('');
+    function dlApnHit(p) { var L = apnList(p.apns); if (L.indexOf(a) >= 0 || aq.some(function (x) { return L.indexOf(x) >= 0; })) return true; return aq.length > 1 && digits(p.apns) === aqj; }
     if (!sid && !a) return;
     if (sid) layer = dlFind(layers.top, function (p) { return String(p.site_id).toUpperCase() === sid.toUpperCase(); });
     /* AA-21: an #apn= / ?apn= link opens the parcel's own popup (pool layer) before any site that contains it. */
-    if (!layer && a && !sid) layer = dlFind(layers.pool, function (p) { return apnList(p.apns).indexOf(a) >= 0; });
-    if (!layer && a) layer = dlFind(layers.top, function (p) { return apnList(p.apns).indexOf(a) >= 0; });
-    if (!layer && a) layer = dlFind(layers.pool, function (p) { return apnList(p.apns).indexOf(a) >= 0; });
+    if (!layer && a && !sid) layer = dlFind(layers.pool, function (p) { return dlApnHit(p); });
+    if (!layer && a) layer = dlFind(layers.top, function (p) { return dlApnHit(p); });
+    if (!layer && a) layer = dlFind(layers.pool, function (p) { return dlApnHit(p); });
     if (dlOpen(layer)) return;
     if (!a) { setState('Deep link: site ' + sid + ' not found on this map'); return; }
     if (apnIndex[a]) { map.setView(apnIndex[a], 18); return; }
