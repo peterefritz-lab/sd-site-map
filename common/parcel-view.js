@@ -66,21 +66,40 @@
 
   /* ---------- ranks (portal Site Review board) ---------- */
   var RANKS = null, rankWait = null;
+  var PV_MKT = { sync: 'SD', oc: 'OC', bay: 'BAY', cc: 'CC', riverside: 'RV' }[MP] || '';
+  async function pvRetry(fn) {
+    var delays = [400, 1200, 2800], lastErr = null;
+    for (var attempt = 0; attempt <= delays.length; attempt++) {
+      try {
+        var res = await fn();
+        if (res && !res.error) return res;
+        lastErr = (res && res.error) || new Error('query failed');
+      } catch (e) { lastErr = e; }
+      if (attempt < delays.length) await new Promise(function (r) { setTimeout(r, delays[attempt]); });
+    }
+    throw lastErr;
+  }
   function loadRanks() {
     if (RANKS) return Promise.resolve(RANKS);
     if (rankWait) return rankWait;
     var sb = window.__sbClient || (window.supabase && CFG.supabaseUrl ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }) : null);
     if (!sb) return Promise.resolve({});
     rankWait = (async function () {
-      var out = {}, i = 0;
+      var out = {};
       try {
-        var cnt = await sb.from('site_review_board').select('site_id', { count: 'exact', head: true });
-        var total = (cnt && cnt.count) || 0;
-        var reqs = [];
-        if (total > 0) { for (i = 0; i < total; i += 1000) reqs.push(sb.from('site_review_board').select('site_id,rank,bucket').order('site_id').range(i, i + 999)); }
-        else { for (i = 0; i < 40000; i += 1000) reqs.push(sb.from('site_review_board').select('site_id,rank,bucket').order('site_id').range(i, i + 999)); }
-        var rs = await Promise.all(reqs);
-        rs.forEach(function (q) { if (q.error) throw q.error; (q.data || []).forEach(function (r) { out[String(r.site_id)] = r; }); });
+        var lastId = null;
+        for (;;) {
+          var q = await pvRetry(function () {
+            var b = sb.from('site_review_board').select('site_id,rank,bucket').order('site_id', { ascending: true }).limit(1000);
+            if (PV_MKT) b = b.eq('market', PV_MKT);
+            if (lastId !== null) b = b.gt('site_id', lastId);
+            return b;
+          });
+          var rows = q.data || [];
+          rows.forEach(function (r) { out[String(r.site_id)] = r; });
+          if (rows.length < 1000) break;
+          lastId = rows[rows.length - 1].site_id;
+        }
       } catch (e) { console.warn('ranks', e); }
       RANKS = out; return out;
     })();
@@ -454,9 +473,41 @@
           var who = l._pvSite && nParts > 1 ? (groups[n].length === nParts ? 'all parcels' : groups[n].join(', ')) : '';
           html += reasonBlock(key, s, n, ids, esc(who));
         });
-        if (!html) html = reasonBlock(key, s, '', ids);
+        var dispS = (key === 'slope_3dep' && s === 'X') ? 'F' : s;
+        if (key === 'slope_3dep' && s === 'X') html = html.replace(/<span class="pv-st X">FAIL<\/span>/g, '<span class="pv-st F">FLAG<\/span>');
+        if (!html) html = reasonBlock(key, dispS, '', ids);
         var nr = document.createElement('tr'); nr.className = 'pv-whyrow'; nr.innerHTML = '<td colspan="2">' + html + '</td>'; tr.parentNode.insertBefore(nr, tr.nextSibling);
       });
+      /* AA-27: if flagged_criteria lists checks not in this map's crit array (e.g. remnant, sewer, water, site_check),
+         render them as FLAG rows so an 'Eligible w/ flags' parcel never shows 0 flags in the checks table. */
+      var critSet = {}; crit.forEach(function (k) { critSet[k[0]] = true; });
+      var EXTRA_META = {
+        remnant: ['Parcel shape / remnant check', 'Practical feasibility', 'Irregular or narrow parcel shape (possible remnant / sliver) flagged by screen.'],
+        sewer: ['Public sewer service', '66499.46(a)(12)', 'Public sewer availability not confirmed from GIS layer (may be septic or outside mapped sewer boundary).'],
+        water: ['Public water service', '66499.46(a)(12)', 'Public water availability not confirmed from GIS layer.'],
+        site_check: ['Site / aerial check', 'Practical diligence', 'Flagged for aerial, access, easement, or existing-use review.'],
+        easement: ['Conservation / utility easement', '66499.46(a)(10)', 'Possible easement or deed restriction noted in parcel / GIS layer.'],
+        fault: ['Alquist-Priolo earthquake fault zone', '66499.46(a)(8)(E)', 'Parcel intersects or is near a mapped Alquist-Priolo fault zone.'],
+        mobilehome: ['Mobilehome / RV park check', '66499.46(a)(4)', 'Possible mobilehome or RV park use flagged for verification.'],
+        farmland: ['Prime farmland / Williamson Act', '66499.46(a)(8)(A)', 'Mapped farmland or agricultural preserve designation flagged for verification.'],
+        urban_infill: ['Urban area / 75% infill perimeter', '66499.46(a)(1)', 'Urbanized area or 75% adjoining urban perimeter check flagged for verification.']
+      };
+      var extras = String(p.flagged_criteria || '').split(/[,;]/).map(function (x) { return x.trim(); }).filter(function (x) { return x && !critSet[x]; });
+      if (extras.length) {
+        var tbody = tbl.tBodies[0] || tbl;
+        extras.forEach(function (ek) {
+          var meta = EXTRA_META[ek] || [ek.replace(/_/g, ' '), 'Screen flag', 'Flagged by screening pipeline (' + ek + ').'];
+          var r1 = document.createElement('tr'); r1.className = 'hl';
+          r1.innerHTML = '<td>' + esc(meta[0]) + '<div class="ref">' + esc(meta[1]) + '</div></td><td class="s F">FLAG</td>';
+          var r2 = document.createElement('tr'); r2.className = 'pv-whyrow';
+          r2.innerHTML = '<td colspan="2">' + reasonBlock(ek, 'F', meta[2], []) + '</td>';
+          tbody.appendChild(r1); tbody.appendChild(r2);
+        });
+        var cntEl = pp.querySelector('.abck .cnt');
+        if (cntEl) {
+          cntEl.textContent = cntEl.textContent.replace(/(\d+)\s+flag/, function (_, num) { return (parseInt(num, 10) + extras.length) + ' flag'; });
+        }
+      }
     };
     if (!SD) loadReasons().then(apply);
   }

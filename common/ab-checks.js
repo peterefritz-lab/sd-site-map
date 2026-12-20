@@ -18,9 +18,13 @@
     if (!crit || !c) return '<div class="abck"><h4>AB 1751 checks</h4><div class="N">Per-criterion results not in this map version.</div></div>';
     var n = { X: 0, F: 0, N: 0, P: 0 }, rows = '';
     crit.forEach(function (k, i) {
-      var s = c.charAt(i) || 'N'; n[s] = (n[s] || 0) + 1;
+      var rawS = c.charAt(i) || 'N';
+      var isSlopeFeas = (k[0] === 'slope_3dep' && rawS === 'X');
+      var s = isSlopeFeas ? 'F' : rawS;
+      n[s] = (n[s] || 0) + 1;
+      var lbl = isSlopeFeas ? 'FLAG (slope)' : CN[s];
       var cls = s === 'X' ? 'hx' : s === 'F' ? 'hl' : '', note = (k[0] === 'coastal' && (s === 'F' || s === 'X')) ? '<tr class="' + cls + '"><td colspan="2" class="an">Inside the Coastal Zone: a coastal development permit (CDP) would be needed.</td></tr>' : (k[0] === 'airport' && an) ? '<tr class="' + cls + '"><td colspan="2" class="an">' + esc(an) + '</td></tr>' : (k[0] === 'habitat' && hn && (s === 'F' || s === 'X')) ? '<tr class="' + cls + '"><td colspan="2" class="an">' + esc(hn) + '</td></tr>' : '';
-      rows += '<tr class="' + cls + '"><td>' + esc(k[1]) + '<div class="ref">' + esc(k[2] || '') + '</div></td><td class="s ' + s + '">' + CN[s] + '</td></tr>' + note;
+      rows += '<tr class="' + cls + '"><td>' + esc(k[1]) + '<div class="ref">' + esc(k[2] || '') + '</div></td><td class="s ' + s + '">' + lbl + '</td></tr>' + note;
     });
     return '<div class="abck"><h4>AB 1751 checks (' + crit.length + ') <span class="cnt">' + n.X + ' fail · ' + n.F + ' flag · ' + n.N + ' not checked · ' + n.P + ' pass</span></h4><table>' + rows + '</table></div>';
   }
