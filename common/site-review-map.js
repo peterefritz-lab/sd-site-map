@@ -40,15 +40,31 @@
   }
   sb.auth.onAuthStateChange(function () { setTimeout(function () { whoami().then(refreshAll); }, 0); });
 
+  async function srmRetry(fn) {
+    var delays = [400, 1200, 2800], lastErr = null;
+    for (var a = 0; a <= delays.length; a++) {
+      try {
+        var r = await fn();
+        if (r && !r.error) return r;
+        lastErr = (r && r.error) || new Error('query failed');
+      } catch (e) { lastErr = e; }
+      if (a < delays.length) await new Promise(function (res) { setTimeout(res, delays[a]); });
+    }
+    throw lastErr;
+  }
   async function rowsForMarket() {
     if (marketRows) return marketRows;
-    var out = [], i = 0;
+    var out = [], lastId = null;
     for (;;) {
-      var q = await sb.from('site_review_board').select('site_id,apns,rank,market').in('market', MARKETS).order('site_id').range(i, i + 999);
-      if (q.error) throw q.error;
-      out = out.concat(q.data || []);
-      if (!q.data || q.data.length < 1000) break;
-      i += 1000;
+      var q = await srmRetry(function () {
+        var b = sb.from('site_review_board').select('site_id,apns,rank,market').in('market', MARKETS).order('site_id', { ascending: true }).limit(1000);
+        if (lastId !== null) b = b.gt('site_id', lastId);
+        return b;
+      });
+      var rows = q.data || [];
+      out = out.concat(rows);
+      if (rows.length < 1000) break;
+      lastId = rows[rows.length - 1].site_id;
     }
     marketRows = out; return out;
   }
@@ -236,13 +252,17 @@
   async function loadPass() {
     if (!me) { passRows = null; passLoaded = false; drawPass(); return; }
     try {
-      var out = [], i = 0;
+      var out = [], lastId = null;
       for (;;) {
-        var q = await sb.from('site_review_board').select('site_id,apns,call').in('market', MARKETS).in('call', ['Pass', 'Kill', 'Pursue', 'Keep', 'Check', 'Dig']).order('site_id').range(i, i + 999);
-        if (q.error) throw q.error;
-        out = out.concat(q.data || []);
-        if (!q.data || q.data.length < 1000) break;
-        i += 1000;
+        var q = await srmRetry(function () {
+          var b = sb.from('site_review_board').select('site_id,apns,call').in('market', MARKETS).in('call', ['Pass', 'Kill', 'Pursue', 'Keep', 'Check', 'Dig']).order('site_id', { ascending: true }).limit(1000);
+          if (lastId !== null) b = b.gt('site_id', lastId);
+          return b;
+        });
+        var rows = q.data || [];
+        out = out.concat(rows);
+        if (rows.length < 1000) break;
+        lastId = rows[rows.length - 1].site_id;
       }
       passRows = out.filter(function (r) { var c = normCall(r.call); return !!CALL_COLOR[c]; }).map(function (r) { return { site_id: r.site_id, apns: r.apns, call: normCall(r.call) }; });
       passLoaded = true;
