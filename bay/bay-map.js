@@ -286,7 +286,8 @@
     var sid = dlParam('site'), ap = dlParam('apn'), a = digits(ap), layer = null;
     /* bugfix 2026-12-19: keep each APN of a combined "a;b" link (digits() alone joins them into one number). */
     var aq = String(ap || '').split(/[,;]/).map(digits).filter(function (x) { return x; }), aqj = aq.join('');
-    function dlApnHit(p) { var L = apnList(p.apns); if (L.indexOf(a) >= 0 || aq.some(function (x) { return L.indexOf(x) >= 0; })) return true; return aq.length > 1 && digits(p.apns) === aqj; }
+    /* bugfix2 2026-12-19: also match PID-style / 13+ digit parcel IDs (OC parcels with no APN). */
+    function dlApnHit(p) { var L = apnList(p.apns).concat(String(p.apns || '').split(/[,;]/).map(digits).filter(function (x) { return x.length > 12; })); if (L.indexOf(a) >= 0 || aq.some(function (x) { return L.indexOf(x) >= 0; })) return true; return aq.length > 1 && digits(p.apns) === aqj; }
     if (!sid && !a) return;
     if (sid) layer = dlFind(layers.top, function (p) { return String(p.site_id).toUpperCase() === sid.toUpperCase(); });
     /* AA-21: an #apn= / ?apn= link opens the parcel's own popup (pool layer) before any site that contains it. */

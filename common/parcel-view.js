@@ -14,6 +14,8 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function digits(s) { return String(s || '').replace(/\D/g, ''); }
   function apnList(t) { return String(t || '').split(/[,;]/).map(digits).filter(function (a) { return a.length >= 7 && a.length <= 12; }); }
+  /* bugfix2 2026-12-19: deep-link index also accepts PID-style / 13+ digit parcel IDs (OC parcels with no APN, e.g. PID0590000002767). */
+  function apnListDL(t) { return String(t || '').split(/[,;]/).map(digits).filter(function (a) { return a.length >= 7; }); }
   var css = '.pv-box{margin-top:6px;border-top:1px solid #e5e7eb;padding-top:5px;font-size:12px;line-height:1.45}' +
     '.pv-box .pv-h{font-weight:700}.pv-box button.pv-link{border:0;background:none;color:#1d4ed8;cursor:pointer;padding:0;font:inherit;text-decoration:underline}' +
     '.pv-why{font-weight:normal;color:#374151;font-size:11.5px;margin-top:2px}.pv-why .pv-src{color:#6b7280}' +
@@ -355,7 +357,7 @@
         var f = l.feature; if (!f || !f.properties) return;
         var p = f.properties;
         if (p.site_id != null) { if (!cSites[String(p.site_id)]) { cSites[String(p.site_id)] = l; l._pvSite = true; } }
-        else if (p.apns != null && p.overall_status != null) { apnList(p.apns).forEach(function (a) { if (!cPool[a]) cPool[a] = l; }); if (!cPoolRaw[String(p.apns)]) cPoolRaw[String(p.apns)] = l; l._pvPool = true; }
+        else if (p.apns != null && p.overall_status != null) { apnListDL(p.apns).forEach(function (a) { if (!cPool[a]) cPool[a] = l; }); if (!cPoolRaw[String(p.apns)]) cPoolRaw[String(p.apns)] = l; l._pvPool = true; }
       });
     };
     visit(o.map);
