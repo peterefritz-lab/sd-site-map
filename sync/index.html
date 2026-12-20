@@ -1009,13 +1009,13 @@ function verdictHtml(colorIdx, items, extra){
   else if(!items||!items.length) head=name+': see the checklist below.';
   else if(items.length===1) head=name+': '+(extra?extra+'; ':'')+items[0].short+(colorIdx===1?'; check before pursuing.':'.');
   else {
-    const flagBit=items.slice(0,2).map(x=>x.short).join(' and ')+(items.length>2?'; +'+(items.length-2)+' more':'');
+    const flagBit=items.map(x=>x.short).join('; ');
     head=name+': '+(extra?extra+'; ':'')+flagBit+(colorIdx===1?'; check before pursuing.':'.');
   }
   let bullets='';
   if(items && items.length>1){
-    const show=items.slice(0,3);
-    bullets='<ul class="vbul">'+show.map(x=>'<li>'+esc(x.short)+'</li>').join('')+(items.length>3?'<li>+'+(items.length-3)+' more.</li>':'')+'</ul>';
+    const show=items;
+    bullets='<ul class="vbul">'+show.map(x=>'<li>'+esc(x.short)+'</li>').join('')+'</ul>';
   }
   return `<div class="verdict" style="color:${color}">${esc(head)}</div>${bullets}`;
 }
@@ -2123,5 +2123,5 @@ body.test-map #panel{top:calc(var(--tbh,32px) + 24px) !important}
 <script src="map-ui.js?v=layers3"></script>
 
 <script src="../common/site-review-map.js?v=co1pv1"></script>
-<script src="../common/parcel-view.js?v=pv4"></script>
+<script src="../common/parcel-view.js?v=pv5why1"></script>
 </body></html>

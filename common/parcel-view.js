@@ -17,6 +17,7 @@
   var css = '.pv-box{margin-top:6px;border-top:1px solid #e5e7eb;padding-top:5px;font-size:12px;line-height:1.45}' +
     '.pv-box .pv-h{font-weight:700}.pv-box button.pv-link{border:0;background:none;color:#1d4ed8;cursor:pointer;padding:0;font:inherit;text-decoration:underline}' +
     '.pv-why{font-weight:normal;color:#374151;font-size:11.5px;margin-top:2px}.pv-why .pv-src{color:#6b7280}' +
+    '.pv-why .pv-k{color:#111827}.pv-why .pv-tochk{color:#1f2937}.pv-st{font-weight:700}.pv-st.X{color:#b91c1c}.pv-st.F{color:#b45309}' +
     '.pv-show{border:1px solid #94a3b8;background:#fff;border-radius:4px;font-size:11px;padding:0 5px;cursor:pointer;margin-left:4px}' +
     '.pv-show.on{background:#dbeafe;border-color:#2563eb}.pv-tag{display:inline-block;background:#f1f5f9;border-radius:4px;padding:0 5px;font-size:11px;color:#334155;margin-left:4px}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
@@ -91,6 +92,45 @@
   }
   function portalHref(sid) { return PORTAL + '#/sites/' + encodeURIComponent(sid); }
 
+  /* ---------- AA-26: standard "To check" step per criterion ---------- */
+  var TOCHECK = {
+    zoning: 'Confirm the zone (and any specific plan or planned-development rules) allows multifamily townhomes; for single-family zones, confirm the parcel is vacant or underused. Needs-review zones: confirm with the city and counsel.',
+    min_density: 'Confirm the minimum density in the zoning code or specific plan; a minimum above 50 du/ac makes AB 1751 unavailable (confirm with counsel).',
+    sb79: 'Check how much of the site is inside the mapped SB 79 transit zone (half or more excludes it); in a pushback city, confirm with counsel.',
+    mobilehome: 'Confirm whether a mobilehome or RV park operates here and whether residents are protected; confirm with counsel.',
+    urban_infill: 'Confirm the site is in an urban area, or that at least 3 sides (75% of the perimeter) adjoin urban uses, using aerial photos or a site visit.',
+    lot_size: 'Check the lot can fit at least two 600-sf lots; if the site is over the 150-unit cap, size the project to the cap or split the site.',
+    he_lower: 'Check the housing element site inventory (HCD / city) to see whether this site is identified for lower-income housing; if it is, confirm with counsel.',
+    existing_housing: 'Confirm existing units, tenants, affordability restrictions, rent control and Ellis Act history from title, permits and the owner; confirm tenant protections with counsel.',
+    farmland: 'Check the FMMP farmland designation and any Williamson Act contract; confirm with counsel if under contract.',
+    wetlands: 'See if the lot layout can avoid the mapped wetland; biological review (wetland delineation).',
+    fire: 'Check the CAL FIRE hazard map and any city or district fire zone; city-only zones are flagged, not excluded. Very high fire zones need fire-safety mitigation; confirm requirements with the fire authority and counsel.',
+    hazardous: 'Check EnviroStor and GeoTracker for the site; for closed cases, confirm the closure allows residential use.',
+    fault: 'Check the Alquist-Priolo zone; a geologic/fault study is likely needed and homes must meet seismic code.',
+    flood_sfha: 'Check the FEMA flood map; building is allowed with a LOMR or NFIP-compliant design. See if lots can avoid the flood area.',
+    floodway: 'Check the FEMA floodway; building is allowed only with a no-rise certification. See if lots can avoid the floodway.',
+    nccp: 'Check the conservation plan status and boundaries (NCCP/HCP, MSCP, MHCP, MSHCP); biological review and lot design may avoid conserved areas.',
+    habitat: 'Biological review and lot design: confirm USFWS critical habitat coverage (50% or more fails) and any survey-area requirements.',
+    easement: 'Check the recorded easement or open-space restriction in title; confirm whether it is a conservation easement.',
+    historic: 'Confirm designated or contributing status with the city historic register, the State Office of Historic Preservation and the National Register.',
+    water: 'Confirm water service with the water provider or district.',
+    sewer: 'Confirm sewer service with the sewer district (or septic feasibility).',
+    coastal: 'Coastal Zone: a coastal development permit (CDP) is needed; confirm with the city and Coastal Commission, and with counsel.',
+    bcdc: 'Check whether the site is within BCDC jurisdiction (shoreline band) and whether a BCDC permit is needed.',
+    remnant: 'Check on aerial photos and the parcel map whether this is an unbuildable sliver, right-of-way or common-area lot.',
+    site_check: 'Check Assessor records, aerial photos and permits to confirm current use and that the parcel is a usable development site.',
+    manual_history: 'Check Ellis Act (15-year), rent control and tenant history with title and the city.',
+    slope_3dep: 'Check where the steep slope sits (edge or middle) on a topo map, and the local hillside / steep-slope rules.',
+    airport: 'Confirm ALUCP zone limits (noise, safety zones, density) with the ALUC / airport land use plan.'
+  };
+  function toCheck(key, st, note) {
+    var n = String(note || '');
+    if (key === 'sb79' && /pushback/i.test(n)) return 'SB 79 pushback city, may reopen for AB 1751: confirm with counsel.';
+    if (key === 'habitat' && /critical habitat/i.test(n) && st === 'X') return 'Confirm USFWS final critical habitat coverage; 50% or more of the site fails, so check whether the mapped area is accurate and whether a smaller site or lot design avoids it; confirm with counsel.';
+    if (key === 'fire' && /LOCAL|city-adopted|city-published|city\/district/i.test(n)) return 'City- or district-only fire zone (flagged, not excluded): confirm the local fire zone and its rules with the fire authority; whether it excludes under AB 1751 is a legal question, confirm with counsel.';
+    return TOCHECK[key] || 'Review the note and confirm this check with the city and, where the rule is uncertain, counsel.';
+  }
+
   /* ---------- county reasons dataset ---------- */
   var REAS = null, reasWait = null;
   function loadReasons() {
@@ -125,6 +165,29 @@
     if (!REAS._dig) { REAS._dig = {}; Object.keys(REAS.r).forEach(function (k) { var d = digits(k) || k; if (!REAS._dig[d]) REAS._dig[d] = REAS.r[k]; }); }
     var e = REAS.r[apn] || REAS._dig[digits(apn) || apn] || REAS._dig[apn]; if (!e) return '';
     var v = e[String(idx)]; return v == null ? '' : REAS.d[v];
+  }
+  /* AA-26: look up by the raw APN string first (combined "a;b" keys on the Bay map, PID keys on the OC map),
+     then by each part as written, then by digits. */
+  function countyReasonRaw(raw, idx) {
+    if (!REAS) return '';
+    raw = String(raw == null ? '' : raw).trim();
+    var e = REAS.r[raw];
+    if (e && e[String(idx)] != null) return REAS.d[e[String(idx)]];
+    var parts = raw.split(/[,;]/).map(function (x) { return x.trim(); }).filter(Boolean);
+    for (var i = 0; i < parts.length; i++) { var n = countyReason(parts[i], idx); if (n) return n; }
+    return '';
+  }
+  function countyPieceReason(fid, idx) {
+    if (!REAS || !REAS.p || fid == null) return '';
+    var e = REAS.p[String(fid)]; if (!e) return '';
+    var v = e[String(idx)]; return v == null ? '' : REAS.d[v];
+  }
+  function reasonBlock(key, st, why, ids, who) {
+    var word = st === 'X' ? 'FAIL' : 'FLAG';
+    return '<div class="pv-why pv-rb" data-crit="' + esc(key) + '">' +
+      '<div><b class="pv-k">Status:</b> <span class="pv-st ' + st + '">' + word + '</span>' + (who ? ' <span class="pv-src">' + who + '</span>' : '') + '</div>' +
+      '<div><b class="pv-k">Why:</b> ' + (why ? esc(why) : '<i>Reason detail not recorded for this ' + word.toLowerCase() + '.</i>') + (ids && ids.length ? ' ' + layerButtons(ids) : '') + '</div>' +
+      '<div class="pv-tochk"><b class="pv-k">To check:</b> ' + esc(toCheck(key, st, why)) + '</div></div>';
   }
 
   /* ======================= SAN DIEGO ======================= */
@@ -210,7 +273,7 @@
       var s = p.c[i]; if (s !== 'F' && s !== 'X') return;
       var key = SD_CRIT[i]; var note = noteOf(p, i);
       var span = r.querySelector('span:last-child') || r;
-      span.insertAdjacentHTML('beforeend', whyHtml(key, s, note, sdLayersFor(key, note)));
+      span.insertAdjacentHTML('beforeend', reasonBlock(key, s, note, sdLayersFor(key, note)));
     });
     fillRanks(banner);
   }
@@ -238,15 +301,16 @@
       ms.forEach(function (p) {
         var ps = p.c[ci]; if (ps !== 'F' && ps !== 'X') return;
         var n = noteOf(p, ci) || '(reason detail not recorded)';
-        (groups[n] = groups[n] || []).push(String(p.a));
+        (groups[n] = groups[n] || []).push(p.a == null || p.a === '' ? 'parcel with no APN' : String(p.a));
       });
       var span = r.querySelector('span:last-child') || r;
       var keys = Object.keys(groups);
-      if (!keys.length) return;
-      var html = keys.map(function (n) {
+      var html;
+      if (!keys.length) html = reasonBlock(key, s, '', sdLayersFor(key, ''));
+      else html = keys.map(function (n) {
         var ids = sdLayersFor(key, n);
         var who = groups[n].length === ms.length ? 'all ' + ms.length + ' parcels' : groups[n].length + ' of ' + ms.length + ' parcels (' + groups[n].join(', ') + ')';
-        return '<div class="pv-why"><b>Why, ' + esc(who) + ':</b> ' + esc(n) + (ids.length ? ' ' + layerButtons(ids) : '') + '</div>';
+        return reasonBlock(key, s, n, ids, esc(who));
       }).join('');
       span.insertAdjacentHTML('beforeend', html);
     });
@@ -355,20 +419,29 @@
       tbl.setAttribute('data-pv', '1');
       var trs = Array.prototype.filter.call(tbl.querySelectorAll('tr'), function (tr) { return tr.querySelector('td.s'); });
       var code = p.c || '';
-      var memberApns = apnList(p.apns);
       trs.forEach(function (tr, i) {
         var s = code.charAt(i); if (s !== 'F' && s !== 'X') return;
         var key = crit[i] ? crit[i][0] : '';
-        var notes = [], groups = {};
-        memberApns.forEach(function (a) { var n = countyReason(a, i); if (n) (groups[n] = groups[n] || []).push(a); });
+        var groups = {}, order = [];
+        var add = function (n, who) { if (!groups[n]) { groups[n] = []; order.push(n); } groups[n].push(who); };
+        var rawAll = String(p.apns || '');
+        if (l._pvPool) {
+          var pn = countyPieceReason(l.feature.id, i) || countyReasonRaw(rawAll, i);
+          if (pn) add(pn, rawAll);
+        } else {
+          var parts = rawAll.split(/[,;]/).map(function (x) { return x.trim(); }).filter(Boolean);
+          parts.forEach(function (a) { var n = countyReasonRaw(a, i); if (n) add(n, a); });
+          if (!order.length) { var n0 = countyReasonRaw(rawAll, i); if (n0) add(n0, rawAll); }
+        }
         var ids = (COUNTY_LAYER_FOR[key] || []).filter(function (id) { return OV[id]; });
         var html = '';
-        Object.keys(groups).forEach(function (n) {
-          var who = l._pvSite && memberApns.length > 1 ? ' <span class="pv-src">(' + (groups[n].length === memberApns.length ? 'all parcels' : groups[n].join(', ')) + ')</span>' : '';
-          html += '<div class="pv-why"><b>Why:</b> ' + esc(n) + who + (ids.length ? ' ' + layerButtons(ids) : '') + '</div>';
+        var nParts = rawAll.split(/[,;]/).filter(function (x) { return x.trim(); }).length;
+        order.forEach(function (n) {
+          var who = l._pvSite && nParts > 1 ? (groups[n].length === nParts ? 'all parcels' : groups[n].join(', ')) : '';
+          html += reasonBlock(key, s, n, ids, esc(who));
         });
-        if (!html && ids.length) html = '<div class="pv-why">' + layerButtons(ids) + '</div>';
-        if (html) { var nr = document.createElement('tr'); nr.innerHTML = '<td colspan="2">' + html + '</td>'; tr.parentNode.insertBefore(nr, tr.nextSibling); }
+        if (!html) html = reasonBlock(key, s, '', ids);
+        var nr = document.createElement('tr'); nr.className = 'pv-whyrow'; nr.innerHTML = '<td colspan="2">' + html + '</td>'; tr.parentNode.insertBefore(nr, tr.nextSibling);
       });
     };
     if (!SD) loadReasons().then(apply);
