@@ -354,6 +354,7 @@
       if (!l) return false;
       var g = groups[l.feature.properties.s];
       if (g && !map.hasLayer(g)) map.addLayer(g);
+      if (!map.hasLayer(l)) l.addTo(map);
       map.fitBounds(l.getBounds(), { maxZoom: 18, padding: [40, 40] });
       setTimeout(function () { try { l.openPopup(); } catch (e) { console.warn(e); } }, 300);
       return true;
