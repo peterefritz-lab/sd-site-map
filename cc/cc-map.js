@@ -200,8 +200,8 @@
     var osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: 'OSM' }).addTo(map);
     var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, attribution: 'Esri World Imagery' });
     L.control.layers({ 'Street': osm, 'Aerial': sat }, null, { position: 'bottomright' }).addTo(map);
-    DATA.pool.features.forEach(function (f) { var a = apnList(f.properties.apns)[0]; var g = f.geometry; if (a && g) { var c = g.coordinates; while (Array.isArray(c[0])) c = c[0]; apnIndex[a] = [c[1], c[0]]; } });
-    layers.pool = L.geoJSON(DATA.pool, { style: stylePool, bubblingMouseEvents: false, onEachFeature: function (f, l) { l.bindPopup(function () { var c = l.getBounds().getCenter(); return popupHtml(recFromPool(f.properties, c)); }, { maxWidth: 340, autoPan: true, autoPanPaddingTopLeft: [10, 50] }); } });
+    DATA.pool.features.forEach(function (f) { if ((+f.properties.acres || 0) < 0.01) return; var a = apnList(f.properties.apns)[0]; var g = f.geometry; if (a && g) { var c = g.coordinates; while (Array.isArray(c[0])) c = c[0]; apnIndex[a] = [c[1], c[0]]; } });
+    layers.pool = L.geoJSON(DATA.pool, { filter: function (f) { return (+f.properties.acres || 0) >= 0.01; }, style: stylePool, bubblingMouseEvents: false, onEachFeature: function (f, l) { l.bindPopup(function () { var c = l.getBounds().getCenter(); return popupHtml(recFromPool(f.properties, c)); }, { maxWidth: 340, autoPan: true, autoPanPaddingTopLeft: [10, 50] }); } });
     var topMarks = L.layerGroup(); layers.marks = topMarks;
     layers.top = L.geoJSON(DATA.sites, { style: styleTop, bubblingMouseEvents: false, onEachFeature: function (f, l) {
       var p = f.properties; l.bindPopup(function () { return popupHtml(recFromTop(p)); }, { maxWidth: 340, autoPan: true, autoPanPaddingTopLeft: [10, 50] });

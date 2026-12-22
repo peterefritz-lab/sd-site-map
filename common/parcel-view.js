@@ -431,8 +431,20 @@
       var apns = apnList(p.apns);
       var parents = [];
       apns.forEach(function (a) { (cParents[a] || []).forEach(function (s) { if (!parents.some(function (x) { return x.id === String(s.site_id); })) parents.push({ id: String(s.site_id), label: s.role === 'excl' ? 'Site (excluded at check)' : 'Listed site', drawn: !!cSites[String(s.site_id)], rank: s.rank }); }); });
+      var slopeIdx = -1;
+      for (var si = 0; si < crit.length; si++) { if (crit[si] && crit[si][0] === 'slope_3dep') { slopeIdx = si; break; } }
+      var hasSlopeWarn = slopeIdx >= 0 && p.c && (p.c.charAt(slopeIdx) === 'X' || p.c.charAt(slopeIdx) === 'F');
+      var slopeBox = '';
+      if (hasSlopeWarn && p.overall_status === 'Eligible') {
+        var sdTxt = p.slope_detail ? (' (' + esc(p.slope_detail) + ')') : ' (parts exceed 15% slope)';
+        slopeBox = '<div class="pv-slope-warn" style="margin:5px 0 3px;padding:6px 8px;border-left:4px solid #d97706;background:#fffbeb;font-size:12px;line-height:1.4;color:#78350f">' +
+          '<b>Steep slope warning:</b> parts of this parcel have steep slopes' + sdTxt + ' per USGS 3DEP. ' +
+          'Not an AB 1751 eligibility test (parcel stays green Eligible), but steep terrain may limit buildable lots, grading cost, and layout. ' +
+          '<b>To check:</b> civil engineer slope/grading review.</div>';
+      }
       var banner = document.createElement('div'); banner.className = 'pv-box pv-parcel';
       banner.innerHTML = '<div><b>Parcel ' + esc(p.apns) + '</b> <span class="pv-tag">individual parcel' + (parents.length ? ', part of ' + parents.map(function (x) { return esc(x.id); }).join(', ') : '') + '</span></div>' +
+        slopeBox +
         (parents.length ? '<div class="pv-box" style="border-top:0"><div class="pv-h">Parent sites this parcel belongs to</div>' + parents.map(function (x) {
           return '<div>' + esc(x.label) + ' <b>' + esc(x.id) + '</b> (' + esc(x.rank != null && x.rank !== '' ? 'rank ' + x.rank : rankText(x.id)) + ') · ' + (x.drawn ? '<button type="button" class="pv-link" data-pv-site="' + esc(x.id) + '">open site popup</button> · ' : '') + '<a href="' + esc(portalHref(x.id)) + '" target="_blank" rel="noopener">Open in portal &#8599;</a></div>';
         }).join('') + '</div>' : '<div class="pv-box" style="border-top:0"><span class="pv-h">Parent sites:</span> none on this map (single parcel).</div>');
@@ -476,9 +488,13 @@
           var who = l._pvSite && nParts > 1 ? (groups[n].length === nParts ? 'all parcels' : groups[n].join(', ')) : '';
           html += reasonBlock(key, s, n, ids, esc(who));
         });
-        var dispS = (key === 'slope_3dep' && s === 'X') ? 'F' : s;
-        if (key === 'slope_3dep' && s === 'X') html = html.replace(/<span class="pv-st X">FAIL<\/span>/g, '<span class="pv-st F">FLAG<\/span>');
-        if (!html) html = reasonBlock(key, dispS, '', ids);
+        var dispS = (key === 'slope_3dep' && (s === 'X' || s === 'F')) ? 'F' : s;
+        if (key === 'slope_3dep' && (s === 'X' || s === 'F')) {
+          var sWhy = (order.length ? order.join('; ') : '') || (p.slope_detail ? ('USGS 3DEP terrain slope: ' + p.slope_detail + '. Not an AB 1751 eligibility test, but may limit buildable lots, grading cost, and layout.') : 'USGS 3DEP steep terrain warning (>15% slope). Not an AB 1751 eligibility test, but may limit buildable lots, grading cost, and layout.');
+          html = reasonBlock(key, 'F', sWhy, ids).replace(/<span class="pv-st [FX]">(FAIL|FLAG)<\/span>/g, '<span class="pv-st F">WARNING<\/span>');
+        } else if (!html) {
+          html = reasonBlock(key, dispS, '', ids);
+        }
         var nr = document.createElement('tr'); nr.className = 'pv-whyrow'; nr.innerHTML = '<td colspan="2">' + html + '</td>'; tr.parentNode.insertBefore(nr, tr.nextSibling);
       });
       /* AA-27: if flagged_criteria lists checks not in this map's crit array (e.g. remnant, sewer, water, site_check),

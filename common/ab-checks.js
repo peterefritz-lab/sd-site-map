@@ -16,17 +16,18 @@
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   function html(crit, c, an, hn) {
     if (!crit || !c) return '<div class="abck"><h4>AB 1751 checks</h4><div class="N">Per-criterion results not in this map version.</div></div>';
-    var n = { X: 0, F: 0, N: 0, P: 0 }, rows = '';
+    var n = { X: 0, F: 0, N: 0, P: 0, W: 0 }, rows = '';
     crit.forEach(function (k, i) {
       var rawS = c.charAt(i) || 'N';
-      var isSlopeFeas = (k[0] === 'slope_3dep' && rawS === 'X');
+      var isSlopeFeas = (k[0] === 'slope_3dep' && (rawS === 'X' || rawS === 'F'));
       var s = isSlopeFeas ? 'F' : rawS;
-      n[s] = (n[s] || 0) + 1;
-      var lbl = isSlopeFeas ? 'FLAG (slope)' : CN[s];
+      if (isSlopeFeas) n.W += 1; else n[s] = (n[s] || 0) + 1;
+      var lbl = isSlopeFeas ? 'WARNING' : CN[s];
       var cls = s === 'X' ? 'hx' : s === 'F' ? 'hl' : '', note = (k[0] === 'coastal' && (s === 'F' || s === 'X')) ? '<tr class="' + cls + '"><td colspan="2" class="an">Inside the Coastal Zone: a coastal development permit (CDP) would be needed.</td></tr>' : (k[0] === 'airport' && an) ? '<tr class="' + cls + '"><td colspan="2" class="an">' + esc(an) + '</td></tr>' : (k[0] === 'habitat' && hn && (s === 'F' || s === 'X')) ? '<tr class="' + cls + '"><td colspan="2" class="an">' + esc(hn) + '</td></tr>' : '';
       rows += '<tr class="' + cls + '"><td>' + esc(k[1]) + '<div class="ref">' + esc(k[2] || '') + '</div></td><td class="s ' + s + '">' + lbl + '</td></tr>' + note;
     });
-    return '<div class="abck"><h4>AB 1751 checks (' + crit.length + ') <span class="cnt">' + n.X + ' fail · ' + n.F + ' flag · ' + n.N + ' not checked · ' + n.P + ' pass</span></h4><table>' + rows + '</table></div>';
+    var wStr = n.W ? ' · ' + n.W + ' slope warning' : '';
+    return '<div class="abck"><h4>AB 1751 checks (' + crit.length + ') <span class="cnt">' + n.X + ' fail · ' + n.F + ' flag' + wStr + ' · ' + n.N + ' not checked · ' + n.P + ' pass</span></h4><table>' + rows + '</table></div>';
   }
   var COL = { 3: '#dc2626', 2: '#ea580c', 1: '#ca8a04', 0.5: '#7c3aed' };
   var cache = {};
