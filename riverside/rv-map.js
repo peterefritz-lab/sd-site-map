@@ -186,8 +186,8 @@
       '<div><a target="_blank" rel="noopener" href="' + gmaps(rec.lat, rec.lon) + '">Google Maps</a> · <a target="_blank" rel="noopener" href="' + earth(rec.lat, rec.lon) + '">Google Earth</a></div>' + reviewBox(rec) + '</div>';
   }
   function gradeOf(rec) { var s = siteFor(rec); return s && s.grade ? s.grade : ''; }
-  function styleTop(f) { var p = f.properties, g = gradeOf({ key: p.site_id, apns: apnList(p.apns) }); return g ? { color: '#000', weight: 4, fillOpacity: .3, fillColor: CLS[p.role], dashArray: null } : { color: CLS[p.role], weight: 2.5, fillOpacity: .25, dashArray: p.role === 'excl' ? '4 4' : '5 4' }; }
-  function stylePool(f) { var p = f.properties, g = gradeOf({ key: apnList(p.apns)[0] || '', apns: apnList(p.apns) }), c = (p.ax || p.overall_status === 'Likely ineligible') ? '#4b5563' : (p.overall_status === 'Eligible' ? CLS.E : CLS.F); return g ? { color: '#000', weight: 3, fillColor: c, fillOpacity: .35, dashArray: null } : { color: c, weight: .8, fillColor: c, fillOpacity: .2, dashArray: '3 3' }; }
+  function styleTop(f) { var p = f.properties, g = gradeOf({ key: p.site_id, apns: apnList(p.apns) }); return g ? { color: '#000', opacity: 1, weight: 4, fillOpacity: .3, fillColor: CLS[p.role], dashArray: null } : { color: CLS[p.role], opacity: 1, weight: 2.5, fillOpacity: .25, dashArray: p.role === 'excl' ? '4 4' : '5 4' }; }
+  function stylePool(f) { var p = f.properties, g = gradeOf({ key: apnList(p.apns)[0] || '', apns: apnList(p.apns) }), c = (p.ax || p.overall_status === 'Likely ineligible') ? '#4b5563' : (p.overall_status === 'Eligible' ? CLS.E : CLS.F); return g ? { color: '#000', opacity: 1, weight: 3, fillColor: c, fillOpacity: .35, dashArray: null } : { color: c, opacity: 1, weight: .8, fillColor: c, fillOpacity: .2, dashArray: '3 3' }; }
   function restyle() { layers.top.setStyle(styleTop); layers.pool.setStyle(stylePool); drawBadges(); }
   function drawBadges() {
     badgeLayer.clearLayers(); var seen = {};
