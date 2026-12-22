@@ -86,6 +86,12 @@
     if (!sb) return Promise.resolve({});
     rankWait = (async function () {
       var out = {};
+      if (window.StaticMapData) {
+        try {
+          (await window.StaticMapData.boardIndex()).forEach(function (r) { if (!PV_MKT || r.market === PV_MKT) out[String(r.site_id)] = r; });
+          RANKS = out; return out;
+        } catch (e) { console.warn('static board index unavailable, using Supabase', e); out = {}; }
+      }
       try {
         var lastId = null;
         for (;;) {
@@ -165,6 +171,10 @@
     if (!sb) return Promise.resolve(null);
     reasWait = (async function () {
       try {
+        if (window.StaticMapData) {
+          try { REAS = await window.StaticMapData.json(MP.replace('riverside', 'rv') + '_reasons'); return REAS; }
+          catch (e) { console.warn('static reasons unavailable, using Supabase', e); }
+        }
         var parts = [], i = 0;
         for (;;) {
           var q = await sb.from('map_data').select('part,data').eq('dataset', MP.replace('riverside', 'rv') + '_reasons').order('part').range(i, i + 4);

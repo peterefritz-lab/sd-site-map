@@ -378,7 +378,7 @@
       if (r.error) gateLogin('Email or password do not match.');
     });
   }
-  async function fetchMapData() {
+  async function fetchMapDataSupabase() {
     var parts = [], page = 3, i = 0, total = null;
     // fetch in small groups so each response stays modest
     for (;;) {
@@ -392,6 +392,14 @@
     }
     if (!parts.length) throw new Error('no_data');
     return parts.join('');
+  }
+  // Static copy on GitHub Pages first (common/static-data.js); Supabase map_data only as a fallback.
+  async function fetchMapData() {
+    if (window.StaticMapData) {
+      try { return await window.StaticMapData.b64('current'); }
+      catch (e) { console.warn('static map data unavailable, using Supabase', e); }
+    }
+    return fetchMapDataSupabase();
   }
   async function gateSession(session) {
     var email = session && session.user && session.user.email ? session.user.email.toLowerCase() : null;

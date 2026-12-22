@@ -1,0 +1,154 @@
+{
+ "generated_at": "2026-12-22T14:30:38-0600",
+ "datasets": {
+  "current": {
+   "sha": "cc1ae0390afd",
+   "bytes": 10709898,
+   "parts": 24
+  },
+  "out": {
+   "sha": "b7da7deffae5",
+   "bytes": 632531,
+   "parts": 2
+  },
+  "oc_current": {
+   "sha": "aec230d6f320",
+   "bytes": 3180493,
+   "parts": 8
+  },
+  "oc_out": {
+   "sha": "9d523aabddb5",
+   "bytes": 321201,
+   "parts": 1
+  },
+  "oc_reasons": {
+   "sha": "28a826265b87",
+   "bytes": 143497,
+   "parts": 1
+  },
+  "bay_current": {
+   "sha": "b60a762f081c",
+   "bytes": 2649149,
+   "parts": 6
+  },
+  "bay_out": {
+   "sha": "e88654d24faa",
+   "bytes": 746883,
+   "parts": 2
+  },
+  "bay_reasons": {
+   "sha": "0f1bd50ff85e",
+   "bytes": 215161,
+   "parts": 1
+  },
+  "cc_current": {
+   "sha": "4fa9f8759032",
+   "bytes": 1925205,
+   "parts": 5
+  },
+  "cc_out": {
+   "sha": "94bc29fb9762",
+   "bytes": 141256,
+   "parts": 1
+  },
+  "cc_reasons": {
+   "sha": "3f19a7a6b5e6",
+   "bytes": 134585,
+   "parts": 1
+  },
+  "rv_current": {
+   "sha": "a87804d9d55d",
+   "bytes": 2261503,
+   "parts": 6
+  },
+  "rv_out": {
+   "sha": "e2d5a78c0176",
+   "bytes": 476287,
+   "parts": 2
+  },
+  "rv_reasons": {
+   "sha": "fda15e5e37c0",
+   "bytes": 271185,
+   "parts": 1
+  },
+  "portal_reasons": {
+   "sha": "5683dd69eea8",
+   "bytes": 839515,
+   "parts": 2
+  },
+  "board_index": {
+   "sha": "a9714cf83ee9",
+   "bytes": 490040,
+   "rows": 25843
+  },
+  "board_portal": {
+   "sha": "60fa230d4568",
+   "bytes": 2007756,
+   "rows": 25843
+  }
+ },
+ "counts": {
+  "current": {
+   "parcels": 113429,
+   "sites": 20395
+  },
+  "out": {
+   "entries": 75216
+  },
+  "oc_current": {
+   "sites": 75,
+   "pool": 20956
+  },
+  "oc_out": {
+   "entries": 56508
+  },
+  "oc_reasons": {
+   "entries": 2
+  },
+  "bay_current": {
+   "sites": 96,
+   "pool": 17988
+  },
+  "bay_out": {
+   "entries": 55614
+  },
+  "bay_reasons": {
+   "entries": 2
+  },
+  "cc_current": {
+   "sites": 41,
+   "pool": 15477
+  },
+  "cc_out": {
+   "entries": 30124
+  },
+  "cc_reasons": {
+   "entries": 3
+  },
+  "rv_current": {
+   "sites": 35,
+   "pool": 30917
+  },
+  "rv_out": {
+   "entries": 80020
+  },
+  "rv_reasons": {
+   "entries": 2
+  },
+  "portal_reasons": {
+   "entries": 19303
+  },
+  "site_review_board": {
+   "total": 25843,
+   "by_market": {
+    "SD": 25827,
+    "OC": 1,
+    "RV": 7,
+    "BAY": 6,
+    "CC": 2
+   }
+  },
+  "sd_ranked_board_sites": 5371,
+  "sd_ranked_missing_from_map": 0
+ }
+}

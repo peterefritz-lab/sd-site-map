@@ -532,6 +532,10 @@
     if (outP) return outP;
     outP = (async function () {
       var sbc = window.__sbClient; if (!sbc) return null;
+      if (window.StaticMapData) {
+        try { return await window.StaticMapData.json('out'); }
+        catch (e) { console.warn('static out lookup unavailable, using Supabase', e); }
+      }
       var r = await sbc.from('map_data').select('part,data').eq('dataset', 'out').order('part');
       if (r.error || !r.data || !r.data.length) return null;
       var b64 = r.data.map(function (x) { return x.data; }).join('');

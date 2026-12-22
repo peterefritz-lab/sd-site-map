@@ -54,6 +54,13 @@
   }
   async function rowsForMarket() {
     if (marketRows) return marketRows;
+    if (window.StaticMapData) {
+      try {
+        var idx = await window.StaticMapData.boardIndex();
+        marketRows = idx.filter(function (r) { return MARKETS.indexOf(r.market) >= 0; });
+        return marketRows;
+      } catch (e) { console.warn('static board index unavailable, using Supabase', e); }
+    }
     var out = [], lastId = null;
     for (;;) {
       var q = await srmRetry(function () {
@@ -71,6 +78,13 @@
   async function findSites(box, popupEl) {
     var key = box ? (box.getAttribute('data-key') || box.getAttribute('data-revkey') || '') : '';
     if (key && !/^APN:/.test(key)) {
+      if (window.StaticMapData) {
+        try {
+          var ix = await window.StaticMapData.boardIndex();
+          var hit = ix.filter(function (x) { return String(x.site_id) === key; }).map(function (x) { return { site_id: x.site_id, rank: x.rank }; });
+          if (hit.length) return hit;
+        } catch (e) { }
+      }
       var r = await sb.from('site_review_board').select('site_id,rank').eq('site_id', key);
       if (r.data && r.data.length) return r.data;
     }

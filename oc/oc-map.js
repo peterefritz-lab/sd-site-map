@@ -73,7 +73,7 @@
       if (r.error) gateLogin('Email or password do not match.');
     });
   }
-  async function fetchDataset(ds) {
+  async function fetchDatasetSupabase(ds) {
     var parts = [], i = 0, page = 3;
     for (;;) {
       var r = await sb.from('map_data').select('part,data').eq('dataset', ds).order('part').range(i, i + page - 1);
@@ -85,7 +85,15 @@
     if (!parts.length) throw new Error('no_data');
     var s = atob(parts.join('')), u = new Uint8Array(s.length); for (var k = 0; k < s.length; k++) u[k] = s.charCodeAt(k);
     return JSON.parse(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  }  // Static copy on GitHub Pages first (common/static-data.js); Supabase map_data only as a fallback.
+  async function fetchDataset(ds) {
+    if (window.StaticMapData) {
+      try { return await window.StaticMapData.json(ds); }
+      catch (e) { console.warn('static dataset unavailable, using Supabase', ds, e); }
+    }
+    return fetchDatasetSupabase(ds);
   }
+
   async function onSession(session) {
     var email = session && session.user && session.user.email ? session.user.email.toLowerCase() : null;
     if (!email) { if (started) { location.reload(); return; } gateLogin(); return; }
