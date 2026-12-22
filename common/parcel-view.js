@@ -486,14 +486,14 @@
       var critSet = {}; crit.forEach(function (k) { critSet[k[0]] = true; });
       var EXTRA_META = {
         remnant: ['Parcel shape / remnant check', 'Practical feasibility', 'Irregular or narrow parcel shape (possible remnant / sliver) flagged by screen.'],
-        sewer: ['Public sewer service', '66499.46(a)(12)', 'Public sewer availability not confirmed from GIS layer (may be septic or outside mapped sewer boundary).'],
-        water: ['Public water service', '66499.46(a)(12)', 'Public water availability not confirmed from GIS layer.'],
+        sewer: ['Public sewer service', '66499.46(a)(13)', 'Public sewer availability not confirmed from GIS layer (may be septic or outside mapped sewer boundary).'],
+        water: ['Public water service', '66499.46(a)(13)', 'Public water availability not confirmed from GIS layer.'],
         site_check: ['Site / aerial check', 'Practical diligence', 'Flagged for aerial, access, easement, or existing-use review.'],
-        easement: ['Conservation / utility easement', '66499.46(a)(10)', 'Possible easement or deed restriction noted in parcel / GIS layer.'],
-        fault: ['Alquist-Priolo earthquake fault zone', '66499.46(a)(8)(E)', 'Parcel intersects or is near a mapped Alquist-Priolo fault zone.'],
-        mobilehome: ['Mobilehome / RV park check', '66499.46(a)(4)', 'Possible mobilehome or RV park use flagged for verification.'],
-        farmland: ['Prime farmland / Williamson Act', '66499.46(a)(8)(A)', 'Mapped farmland or agricultural preserve designation flagged for verification.'],
-        urban_infill: ['Urban area / 75% infill perimeter', '66499.46(a)(1)', 'Urbanized area or 75% adjoining urban perimeter check flagged for verification.']
+        easement: ['Conservation / utility easement', '66499.46(a)(9)(J)', 'Possible easement or deed restriction noted in parcel / GIS layer.'],
+        fault: ['Alquist-Priolo earthquake fault zone', '66499.46(a)(9)(E)', 'Parcel intersects or is near a mapped Alquist-Priolo fault zone.'],
+        mobilehome: ['Mobilehome / RV park check', '66499.46(a)(2)(C)', 'Possible mobilehome or RV park use flagged for verification.'],
+        farmland: ['Prime farmland / Williamson Act', '66499.46(a)(9)(A)', 'Mapped farmland or agricultural preserve designation flagged for verification.'],
+        urban_infill: ['Urban area / 75% infill perimeter', '66499.46(a)(2)(D)', 'Urbanized area or 75% adjoining urban perimeter check flagged for verification.']
       };
       var extras = String(p.flagged_criteria || '').split(/[,;]/).map(function (x) { return x.trim(); }).filter(function (x) { return x && !critSet[x]; });
       if (extras.length) {

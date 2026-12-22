@@ -180,7 +180,7 @@
   }
   function gradeOf(rec) { var s = siteFor(rec); return s && s.grade ? s.grade : ''; }
   function styleTop(f) { var p = f.properties, g = gradeOf({ key: p.site_id, apns: apnList(p.apns) }); return g ? { color: '#000', weight: 4, fillOpacity: .3, fillColor: CLS[p.role], dashArray: null } : { color: CLS[p.role], weight: 2.5, fillOpacity: .25, dashArray: p.role === 'excl' ? '4 4' : '5 4' }; }
-  function stylePool(f) { var p = f.properties, g = gradeOf({ key: apnList(p.apns)[0] || '', apns: apnList(p.apns) }), c = p.ax ? '#4b5563' : (p.overall_status === 'Eligible' ? CLS.E : CLS.F); return g ? { color: '#000', weight: 3, fillColor: c, fillOpacity: .35, dashArray: null } : { color: c, weight: .8, fillColor: c, fillOpacity: .2, dashArray: '3 3' }; }
+  function stylePool(f) { var p = f.properties, g = gradeOf({ key: apnList(p.apns)[0] || '', apns: apnList(p.apns) }), c = (p.ax || p.overall_status === 'Likely ineligible') ? '#4b5563' : (p.overall_status === 'Eligible' ? CLS.E : CLS.F); return g ? { color: '#000', weight: 3, fillColor: c, fillOpacity: .35, dashArray: null } : { color: c, weight: .8, fillColor: c, fillOpacity: .2, dashArray: '3 3' }; }
   function restyle() { layers.top.setStyle(styleTop); layers.pool.setStyle(stylePool); drawBadges(); }
   function drawBadges() {
     badgeLayer.clearLayers(); var seen = {};
@@ -222,11 +222,10 @@
   function filterPanel() {
     var d = document.createElement('div'); d.id = 'fpanel';
     d.innerHTML = '<h4>Layers &amp; filters <span id="fp-toggle">hide</span></h4><div id="fp-body">' +
-      '<label><input type="checkbox" data-l="top" checked><span class="sw" style="background:#e00000"></span>Top 15 + excluded at check</label>' +
+      '<label><input type="checkbox" data-l="top" checked><span class="sw" style="background:#e00000"></span>Top 30 + excluded at check</label>' +
       '<label><input type="checkbox" data-l="E" checked><span class="sw" style="background:#1a9850"></span>Eligible (not built-out)</label>' +
       '<label><input type="checkbox" data-l="F" checked><span class="sw" style="background:#fdae61"></span>Eligible w/ flags (not built-out)</label>' +
-      '<label><input type="checkbox" data-l="AX" checked><span class="sw" style="background:#4b5563"></span>Excluded: airport-incompatible (not ranked)</label>' +
-      '<label><input type="checkbox" data-l="APT"><span class="sw" style="background:#dc2626;opacity:.5"></span>Airport plan zones (ALUCP noise / safety)</label>' +
+      '<label><input type="checkbox" data-l="AX" checked><span class="sw" style="background:#4b5563"></span>Excluded: airport / critical habitat / statutory fail (not ranked)</label>' +
       '<label><input type="checkbox" data-l="built"><span class="sw" style="background:#999"></span>Built-out eligible sites &ge;0.5 ac</label>' +
       '<label><input type="checkbox" data-l="rev"> Reviewed only (grade set)</label>' +
       '<div class="note">Reviewed = thick black outline + badge. Unreviewed = dashed. Click any parcel at zoom 16+ for a live San Mateo / Santa Clara parcel lookup and screening result (CAL FIRE, duplex-only etc. = Likely ineligible with reasons).<br>Owner / assessed values: looked up live from the county when a popup opens (names where the county publishes them). Inputs Oct 2026; rules v2 2026-12-09. Top labels SM# = San Mateo, SC# = Santa Clara. Coastal Zone sites are flagged, not ranked. Gilroy, Morgan Hill and rural south Santa Clara County not screened.</div></div>';
@@ -237,9 +236,9 @@
   function applyFilters() {
     var v = {}; document.querySelectorAll('#fpanel [data-l]').forEach(function (c) { v[c.getAttribute('data-l')] = c.checked; });
     function set(l, on) { if (on && !map.hasLayer(l)) map.addLayer(l); if (!on && map.hasLayer(l)) map.removeLayer(l); }
-    set(layers.top, v.top); set(layers.marks, v.top); set(layers.built, v.built); if (window.ABChecks) ABChecks.airportLayer(map, 'bay', v.APT);
-    layers.pool.eachLayer(function (l) { var p = l.feature.properties, ok = (p.ax ? v.AX : (p.overall_status === 'Eligible' ? v.E : v.F)) && (!v.rev || gradeOf({ key: apnList(p.apns)[0] || '', apns: apnList(p.apns) })); l.setStyle(ok ? stylePool(l.feature) : { opacity: 0, fillOpacity: 0, interactive: false }); if (l._path) l._path.style.pointerEvents = ok ? '' : 'none'; if (!ok) l.options.interactive = false; else l.options.interactive = true; });
-    if (v.rev) layers.top.eachLayer(function (l) { if (!gradeOf({ key: l.feature.properties.site_id, apns: apnList(l.feature.properties.apns) })) l.setStyle({ opacity: 0, fillOpacity: 0 }); });
+    set(layers.top, v.top); set(layers.marks, v.top); set(layers.built, v.built);
+    layers.pool.eachLayer(function (l) { var p = l.feature.properties, ok = ((p.ax || p.overall_status === 'Likely ineligible') ? v.AX : (p.overall_status === 'Eligible' ? v.E : v.F)) && (!v.rev || gradeOf({ key: apnList(p.apns)[0] || '', apns: apnList(p.apns) })); l.setStyle(ok ? stylePool(l.feature) : { opacity: 0, fillOpacity: 0, interactive: false }); if (l._path) l._path.style.pointerEvents = ok ? '' : 'none'; if (!ok) l.options.interactive = false; else l.options.interactive = true; });
+    layers.top.eachLayer(function (l) { var hide = v.rev && !gradeOf({ key: l.feature.properties.site_id, apns: apnList(l.feature.properties.apns) }); l.setStyle(hide ? { opacity: 0, fillOpacity: 0 } : styleTop(l.feature)); if (l._path) l._path.style.pointerEvents = hide ? 'none' : ''; l.options.interactive = !hide; });
   }
   /* live parcel lookup (San Mateo / Santa Clara county GIS) for any parcel, screened or not */
   async function q1(url, q) { var r = await (await fetch(url + '?f=geojson&outSR=4326&returnGeometry=true&outFields=*&' + q)).json(); return r.features && r.features[0]; }
